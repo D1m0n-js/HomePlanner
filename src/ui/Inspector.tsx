@@ -1,0 +1,235 @@
+import { useState } from 'react'
+import { canLight, itemName, PAINTS, resolve, SWATCHES } from '../catalog/items'
+import { SURFACES, surfaceThumb } from '../catalog/textures'
+import * as g from '../model/geometry'
+import { openingType } from '../model/openings'
+import { useStore } from '../model/store'
+import { ROOM_TYPES, type Finish, type Item, type Opening, type Project, type Room, type RoomType } from '../model/types'
+import { clearDraft, cm, len3, m2 } from '../scene/stage'
+import { cssColor, Icon, Num, Section, Seg, soft, Swatches, Text } from './bits'
+
+const paintNames = Object.fromEntries(PAINTS.map(([n, c]) => [c, n])), paintList = PAINTS.map(([, c]) => c)
+const wallName = (i: number) => 'Ściana ' + String.fromCharCode(65 + (i % 26))
+
+export function Inspector({ onNewRoom, onTexture }: { onNewRoom: (t?: RoomType, wallId?: string) => void; onTexture: (use: (id: string) => void) => void }) {
+  const p = useStore((s) => s.project), sel = useStore((s) => s.sel)
+  useStore((s) => s.library)
+  const room = sel?.kind === 'room' ? p.rooms.find((r) => r.id === sel.id) : undefined
+  const edge = sel?.kind === 'wall' ? g.findEdge(p, sel.id) : undefined
+  const op = sel?.kind === 'opening' ? p.openings.find((o) => o.id === sel.id) : undefined
+  const it = sel?.kind === 'item' ? p.items.find((i) => i.id === sel.id) : undefined
+  const me = sel?.kind === 'measure' ? p.measures.find((m) => m.id === sel.id) : undefined
+  return (
+    <aside className="right">
+      <div className="scroll">
+        {room ? <RoomPanel key={room.id} room={room} p={p} onTexture={onTexture} /> : edge ? <WallPanel key={edge.id} e={edge} p={p} onNewRoom={onNewRoom} onTexture={onTexture} /> : op ? <OpeningPanel key={op.id} o={op} p={p} /> : it ? <ItemPanel key={it.id} it={it} p={p} /> : me ? (
+          <><Head kind="Pomiar" title={cm(len3(me.a, me.b))} actions={<Del />} /><Section title="Składowe"><dl className="facts"><dt>Poziomo</dt><dd>{cm(Math.hypot(me.a[0] - me.b[0], me.a[2] - me.b[2]))}</dd><dt>Pionowo</dt><dd>{cm(Math.abs(me.a[1] - me.b[1]))}</dd></dl></Section></>
+        ) : <ProjectPanel p={p} onNewRoom={() => onNewRoom()} />}
+      </div>
+    </aside>
+  )
+}
+
+const Head = ({ kind, title, actions }: { kind: string; title: string; actions?: React.ReactNode }) => <header className="head"><small>{kind}</small><h2>{title}</h2><div className="acts">{actions}</div></header>
+const Del = () => { const remove = useStore((s) => s.remove); return <button className="ic danger" title="Usuń (Delete)" aria-label="Usuń" onClick={remove}><Icon n="trash" /></button> }
+const Dup = () => { const f = useStore((s) => s.duplicate); return <button className="ic" title="Duplikuj (Ctrl/⌘+D)" aria-label="Duplikuj" onClick={f}><Icon n="copy" /></button> }
+
+function ProjectPanel({ p, onNewRoom }: { p: Project; onNewRoom: () => void }) {
+  const set = useStore((s) => s.set), commit = useStore((s) => s.commit)
+  return (
+    <>
+      <Head kind="Projekt" title={p.name} />
+      <Section title="Pomieszczenia" extra={<span className="sum">{m2(p.rooms.reduce((s, r) => s + g.area(r.corners), 0))}</span>}>
+        <ul className="rooms">{p.rooms.map((r) => <li key={r.id}><button onClick={() => set({ sel: { kind: 'room', id: r.id } })}><i style={{ backgroundImage: `url(${surfaceThumb(r.floor.tex)})` }} />{r.name}<span>{m2(g.area(r.corners))}</span></button></li>)}</ul>
+        {!p.rooms.length && <p className="hint">Projekt jest pusty. Zacznij od pierwszego pomieszczenia.</p>}
+        <button className="btn wide" onClick={onNewRoom}><Icon n="plus" />Nowe pomieszczenie</button>
+      </Section>
+      <Section title="Kolor ścian na zewnątrz" open={false}><Swatches value={p.exterior} options={['#e9e8e4', '#ffffff', '#d8c9b0', '#a3a7a8', '#4a4e52', '#8f4a37']} onPick={(c) => soft('ext', (d) => { d.exterior = c })} /></Section>
+      {p.measures.length > 0 && <Section title={`Pomiary (${p.measures.length})`}><button className="btn wide" onClick={() => commit((d) => { d.measures = [] })}><Icon n="trash" />Usuń wszystkie pomiary</button></Section>}
+      <Section title="Skróty" open={false}>
+        <dl className="keys"><dt>R</dt><dd>obróć o 90° (Shift: 15°)</dd><dt>M</dt><dd>miarka</dd><dt>Shift</dt><dd>przesuwaj bez przyciągania, wstawiaj seryjnie</dd><dt>Alt</dt><dd>przesuń ścianę bez sąsiada</dd><dt>Strzałki</dt><dd>przesuń o 1 cm (Shift: 10)</dd><dt>Ctrl/⌘ Z</dt><dd>cofnij (Shift: ponów)</dd><dt>Esc</dt><dd>przerwij</dd></dl>
+      </Section>
+    </>
+  )
+}
+
+/* ---------- wykończenia ---------- */
+
+function SurfaceGrid({ use, value, onPick, onTexture, none }: { use: 'floor' | 'wall'; value?: string; onPick: (id?: string) => void; onTexture: (use: (id: string) => void) => void; none?: boolean }) {
+  const own = useStore((s) => s.library.textures), remove = useStore((s) => s.removeFromLibrary)
+  const list = SURFACES.filter((s) => s.use === use || s.use === 'both'), groups = [...new Set(list.map((s) => s.group))]
+  const [group, setGroup] = useState<string>(own.some((o) => o.id === value) ? 'own' : list.find((s) => s.id === value)?.group ?? groups[0])
+  const shown = group === 'own' ? own.map((o) => ({ id: o.id, name: `${o.name} (${Math.round(o.w * 100)}×${Math.round(o.h * 100)} cm)` })) : list.filter((s) => s.group === group)
+  return (
+    <>
+      <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Rodzaj wykończenia">{groups.map((x) => <option key={x}>{x}</option>)}<option value="own">Moje tekstury</option></select>
+      <div className="surfs">
+        {none && <button className="none" aria-pressed={!value} onClick={() => onPick(undefined)}>Sama farba</button>}
+        {shown.map((s) => <button key={s.id} aria-pressed={s.id === value} title={s.name} aria-label={s.name} onClick={() => onPick(s.id)} style={{ backgroundImage: `url(${surfaceThumb(s.id)})` }} />)}
+      </div>
+      {value && <p className="picked">{list.find((s) => s.id === value)?.name ?? own.find((s) => s.id === value)?.name ?? 'Brakująca tekstura'}</p>}
+      <div className="row2">
+        <button className="btn" onClick={() => onTexture((id) => { onPick(id); setGroup('own') })}><Icon n="plus" />Własna tekstura</button>
+        {group === 'own' && own.some((o) => o.id === value) && <button className="btn" onClick={() => { if (confirm('Usunąć tę teksturę z biblioteki?')) { remove(value!); onPick(use === 'floor' ? 'oak-natural' : undefined) } }}>Usuń</button>}
+      </div>
+    </>
+  )
+}
+
+function FinishEditor({ f, height, onChange, onTexture, k }: { f: Finish; height: number; onChange: (fn: (f: Finish) => void, key: string) => void; onTexture: (use: (id: string) => void) => void; k: string }) {
+  return (
+    <>
+      <h4>Farba{paintNames[f.color] && <span> · {paintNames[f.color]}</span>}</h4>
+      <Swatches value={f.color} options={paintList} names={paintNames} onPick={(c) => onChange((x) => { x.color = c }, k + 'color')} />
+      <h4>Płytki, cegła, lamele</h4>
+      <SurfaceGrid use="wall" none value={f.tex} onTexture={onTexture} onPick={(id) => onChange((x) => { x.tex = id }, k + 'tex' + id)} />
+      {f.tex && <div className="grid2"><Num label="Do wysokości" value={f.texHeight ?? height} min={5} max={height * 100} onChange={(v) => onChange((x) => { x.texHeight = v >= height - 0.001 ? undefined : v }, k + 'th')} /><Num label="Skala" unit="%" value={f.scale ?? 1} min={10} max={500} step={5} onChange={(v) => onChange((x) => { x.scale = v }, k + 'sc')} /></div>}
+    </>
+  )
+}
+
+/* ---------- pomieszczenie ---------- */
+
+function RoomPanel({ room, p, onTexture }: { room: Room; p: Project; onTexture: (use: (id: string) => void) => void }) {
+  const { set, commit, rotateRoom, setThickness, setWallLength } = useStore.getState(), tool = useStore((s) => s.tool)
+  const edges = g.roomEdges(room), all = g.allEdges(p), clash = g.overlappingRooms(p.rooms, room)
+  const edit = (key: string, fn: (r: Room) => void) => soft(room.id + key, (d) => fn(d.rooms.find((r) => r.id === room.id)!))
+  const rect = room.corners.length === 4
+  return (
+    <>
+      <Head kind="Pomieszczenie" title={room.name} actions={<><button className="ic" title="Obróć o 90° (R)" aria-label="Obróć" onClick={() => rotateRoom(room.id, Math.PI / 2)}><Icon n="rotate" /></button><Dup /><Del /></>} />
+      {clash.length > 0 && <p className="warn">Nachodzi na: {clash.map((c) => c.name).join(', ')}</p>}
+      <Section title="Wymiary" extra={<span className="sum">{m2(g.area(room.corners))}</span>}>
+        <Text label="Nazwa" value={room.name} onChange={(v) => edit('name', (r) => { r.name = v })} />
+        <label className="num"><span>Typ</span><select value={room.type} onChange={(e) => edit('type', (r) => { r.type = e.target.value as RoomType })}>{Object.entries(ROOM_TYPES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}</select></label>
+        <div className="grid3">
+          {rect && <Num label="Szerokość" value={edges[0].len} min={50} max={5000} onChange={(v) => setWallLength(edges[0].id, v)} />}
+          {rect && <Num label="Długość" value={edges[1].len} min={50} max={5000} onChange={(v) => setWallLength(edges[1].id, v)} />}
+          <Num label={rect ? 'Wysokość' : 'Wysokość ścian'} value={room.height} min={180} max={800} onChange={(v) => edit('h', (r) => { r.height = v })} />
+        </div>
+        <p className="hint small">Obwód {cm(g.perimeter(room.corners))}. Wysokość dotyczy wszystkich ścian; pojedynczą obniżysz po kliknięciu jej litery poniżej. Zmiana wymiaru odsuwa sąsiednie pomieszczenia, a przeciągnięcie ściany w rzucie 2D przesuwa granicę między nimi.</p>
+      </Section>
+      <Section title="Położenie">
+        <button className="btn wide" aria-pressed={tool === 'attach'} onClick={() => { clearDraft(); set({ tool: tool === 'attach' ? 'select' : 'attach' }) }}><Icon n="attach" />{tool === 'attach' ? 'Kliknij ścianę innego pomieszczenia…' : 'Dosuń do wybranej ściany'}</button>
+        <p className="hint small">Możesz też złapać podłogę i przeciągnąć całe pomieszczenie.</p>
+      </Section>
+      <Section title="Ściany">
+        <table className="walls"><thead><tr><th>Ściana</th><th>Długość</th><th>Grubość</th></tr></thead><tbody>
+          {edges.map((e, i) => {
+            const sh = g.sharedWith(all, e)
+            return (
+              <tr key={e.id}>
+                <td><button className="link" onClick={() => set({ sel: { kind: 'wall', id: e.id } })}>{wallName(i).slice(7)}</button>{sh.length > 0 && <small title="Ściana wspólna">↔ {[...new Set(sh.map((s) => s.edge.room.name))].join(', ')}</small>}</td>
+                <td><Num value={e.len} min={30} max={5000} onChange={(v) => setWallLength(e.id, v)} /></td>
+                <td><Num value={sh.length ? Math.min(...sh.map((s) => s.gap)) : e.t} min={3} max={100} onChange={(v) => setThickness(e.id, v)} /></td>
+              </tr>
+            )
+          })}
+        </tbody></table>
+      </Section>
+      <Section title="Podłoga">
+        <SurfaceGrid use="floor" value={room.floor.tex} onTexture={onTexture} onPick={(id) => edit('floor' + id, (r) => { if (id) r.floor.tex = id })} />
+        <div className="grid2">
+          <Num label="Obrót" unit="°" k={1} value={room.floor.rot} min={-360} max={360} step={15} onChange={(v) => edit('frot', (r) => { r.floor.rot = v })} />
+          <Num label="Skala" unit="%" value={room.floor.scale} min={10} max={500} step={5} onChange={(v) => edit('fsc', (r) => { r.floor.scale = v })} />
+        </div>
+      </Section>
+      <Section title="Wykończenie ścian">
+        <FinishEditor k={room.id} f={room.wallFinish} height={room.height} onTexture={onTexture} onChange={(fn, k) => soft(k, (d) => fn(d.rooms.find((r) => r.id === room.id)!.wallFinish))} />
+        {room.corners.some((c) => c.wall.finish) && <button className="btn wide" onClick={() => commit((d) => { for (const c of d.rooms.find((r) => r.id === room.id)!.corners) delete c.wall.finish })}>Zastosuj do wszystkich ścian</button>}
+        <label className="check"><input type="checkbox" checked={room.skirting} onChange={(e) => edit('sk' + e.target.checked, (r) => { r.skirting = e.target.checked })} />Listwy przypodłogowe</label>
+      </Section>
+    </>
+  )
+}
+
+function WallPanel({ e, p, onNewRoom, onTexture }: { e: g.Edge; p: Project; onNewRoom: (t?: RoomType, wallId?: string) => void; onTexture: (use: (id: string) => void) => void }) {
+  const { set, commit, setThickness, setWallHeight, setWallLength, splitWall } = useStore.getState(), wall = e.room.corners[e.i].wall
+  const all = g.allEdges(p), sh = g.sharedWith(all, e), area = g.wallArea(p.openings, all, e), top = g.wallTop(all, e)
+  const edit = (fn: (f: Finish) => void, k: string) => soft(k, (d) => { for (const r of d.rooms) for (const c of r.corners) if (c.wall.id === wall.id) { c.wall.finish ??= { ...r.wallFinish }; fn(c.wall.finish) } })
+  return (
+    <>
+      <Head kind={e.room.name} title={wallName(e.i)} actions={<button className="ic" title="Zaznacz całe pomieszczenie" aria-label="Zaznacz pomieszczenie" onClick={() => set({ sel: { kind: 'room', id: e.room.id } })}><Icon n="room" /></button>} />
+      <Section title="Wymiary" extra={<span className="sum">{m2(area)} do malowania</span>}>
+        <div className="grid3"><Num label="Długość" value={e.len} min={30} max={5000} onChange={(v) => setWallLength(e.id, v)} /><Num label="Grubość" value={sh.length ? Math.min(...sh.map((s) => s.gap)) : e.t} min={3} max={100} onChange={(v) => setThickness(e.id, v)} /><Num label="Wysokość" value={top} min={10} max={e.room.height * 100} onChange={(v) => setWallHeight(e.id, v)} /></div>
+        {top < e.room.height - 0.001 && <button className="btn wide" onClick={() => setWallHeight(e.id, e.room.height)}>Przywróć pełną wysokość ({cm(e.room.height)})</button>}
+        {sh.length > 0 && <p className="hint small">Wspólna z: {[...new Set(sh.map((s) => s.edge.room.name))].join(', ')}. Zmiana grubości przesuwa pomieszczenia po drugiej stronie, więc ich wymiary zostają.</p>}
+        <div className="row2"><button className="btn" onClick={() => onNewRoom(undefined, e.id)}><Icon n="plus" />Dobuduj tu pokój</button><button className="btn" onClick={() => splitWall(e.id)}>Podziel ścianę</button></div>
+      </Section>
+      <Section title="Wstaw w tę ścianę">
+        <div className="row2"><button className="btn" onClick={() => set({ placing: { kind: 'opening', type: 'door' }, sel: null })}><Icon n="door" />Drzwi</button><button className="btn" onClick={() => set({ placing: { kind: 'opening', type: 'win-2' }, sel: null })}><Icon n="window" />Okno</button></div>
+      </Section>
+      <Section title="Wykończenie tej ściany">
+        <FinishEditor k={e.id} f={wall.finish ?? e.room.wallFinish} height={top} onTexture={onTexture} onChange={edit} />
+        {wall.finish && <button className="btn wide" onClick={() => commit((d) => { for (const r of d.rooms) for (const c of r.corners) if (c.wall.id === wall.id) delete c.wall.finish })}>Przywróć wykończenie pomieszczenia</button>}
+      </Section>
+    </>
+  )
+}
+
+function OpeningPanel({ o, p }: { o: Opening; p: Project }) {
+  const t = openingType(o.type), e = g.findEdge(p, o.wallId)
+  const edit = (k: string, fn: (o: Opening) => void) => soft(o.id + k, (d) => fn(d.openings.find((x) => x.id === o.id)!))
+  if (!e) return null
+  const top = g.wallTop(g.allEdges(p), e, o.offset - o.w / 2, o.offset + o.w / 2)
+  return (
+    <>
+      <Head kind={e.room.name} title={t.name} actions={<Del />} />
+      <Section title="Wymiary i położenie">
+        <div className="grid2">
+          <Num label="Szerokość" value={o.w} min={30} max={e.len * 100} onChange={(v) => edit('w', (x) => { x.w = v; x.offset = g.clampOffset(x.offset, v, e.len) })} />
+          <Num label="Wysokość" value={o.h} min={30} max={(top - o.sill) * 100 - 1} onChange={(v) => edit('h', (x) => { x.h = v })} />
+          {t.kind === 'window' && <Num label="Parapet od podłogi" value={o.sill} max={(top - o.h) * 100 - 1} onChange={(v) => edit('s', (x) => { x.sill = v })} />}
+          <Num label="Od lewego narożnika" value={o.offset - o.w / 2} max={(e.len - o.w) * 100} onChange={(v) => edit('o', (x) => { x.offset = g.clampOffset(v + x.w / 2, x.w, e.len) })} />
+        </div>
+        <p className="hint small">Przeciągnij, aby przesunąć wzdłuż ściany lub przenieść do innej.</p>
+      </Section>
+      {t.kind !== 'pass' && (
+        <Section title="Skrzydło">
+          {(t.leaves === 1) && <Seg label="Zawiasy" value={o.hinge} onChange={(v) => edit('hi' + v, (x) => { x.hinge = v })} options={[['l', 'Zawiasy z lewej'], ['r', 'Z prawej']]} />}
+          {t.kind === 'door' && <Seg label="Kierunek" value={o.swing} onChange={(v) => edit('sw' + v, (x) => { x.swing = v })} options={[['in', 'Do wewnątrz'], ['out', 'Na zewnątrz']]} />}
+          <label className="range"><span>Otwarcie</span><input type="range" min={0} max={1} step={0.05} value={o.open} onChange={(ev) => edit('op', (x) => { x.open = +ev.target.value })} /></label>
+          <Swatches value={o.color} options={['#f7f7f5', '#d9d6cc', '#8f9698', '#3a3f42', '#232527', '#2f4d44', 'wood:#dcc097', 'wood:#c9a477', 'wood:#7a5338']} onPick={(c) => edit('c', (x) => { x.color = c })} />
+        </Section>
+      )}
+    </>
+  )
+}
+
+function ItemPanel({ it, p }: { it: Item; p: Project }) {
+  const r = resolve(it.ref), room = g.roomAt(p.rooms, it)
+  const edit = (k: string, fn: (i: Item) => void) => soft(it.id + k, (d) => fn(d.items.find((x) => x.id === it.id)!))
+  const near = g.wallDistances(p, it), deg = ((Math.round((it.rot * 180) / Math.PI) % 360) + 360) % 360
+  const size = r.sizes.findIndex(([w, d, h]) => Math.abs(w / 100 - it.w) + Math.abs(d / 100 - it.d) + Math.abs(h / 100 - it.h) < 0.002)
+  return (
+    <>
+      <Head kind={r.ikea ? 'IKEA' : room?.name ?? 'Poza pomieszczeniem'} title={it.name || `${r.name}, ${r.desc}`} actions={<><button className="ic" title="Obróć o 90° (R)" aria-label="Obróć" onClick={() => edit('r90' + Date.now(), (i) => { i.rot += Math.PI / 2 })}><Icon n="rotate" /></button><Dup /><Del /></>} />
+      <Section title="Rozmiar">
+        {r.sizes.length > 1 && <select value={size} aria-label="Wariant" onChange={(e) => { const [w, d, h] = r.sizes[+e.target.value]; edit('var' + e.target.value, (i) => { i.w = w / 100; i.d = d / 100; i.h = h / 100 }) }}>{size < 0 && <option value={-1}>Własny wymiar</option>}{r.sizes.map((s, i) => <option key={i} value={i}>{s.join(' × ')} cm</option>)}</select>}
+        {r.ikea ? r.sizes.length === 1 && <p className="fixed">{r.sizes[0].join(' × ')} cm</p> : <div className="grid3">{([['w', 'Szerokość'], ['d', 'Głębokość'], ['h', 'Wysokość']] as const).map(([k, l]) => <Num key={k} label={l} value={it[k]} min={1} max={2000} onChange={(v) => edit(k, (i) => { i[k] = v })} />)}</div>}
+        {r.url && <a className="ext" href={r.url} target="_blank" rel="noreferrer">{r.ikea ? 'Sprawdź na ikea.pl' : 'Strona produktu'} ↗</a>}
+      </Section>
+      <Section title="Położenie">
+        <div className="grid2">
+          <Num label="Nad podłogą" value={it.y} max={800} onChange={(v) => edit('y', (i) => { i.y = v })} />
+          <Num label="Obrót" unit="°" k={1} value={deg} min={-360} max={360} step={5} onChange={(v) => edit('rot', (i) => { i.rot = (v * Math.PI) / 180 })} />
+        </div>
+        {near.length > 0 && <dl className="facts">{near.map((n, i) => { const a = Math.round((Math.atan2(n.to.x - n.from.x, n.to.z - n.from.z) - it.rot) / (Math.PI / 2)), l = ['Od przodu', 'Z prawej', 'Od tyłu', 'Z lewej'][((a % 4) + 4) % 4]; return [<dt key={i + 'a'}>{l}</dt>, <dd key={i + 'b'}>{cm(n.d)}</dd>] })}</dl>}
+      </Section>
+      {canLight(it.ref) && <Section title="Światło"><label className="check"><input type="checkbox" checked={!!it.on} onChange={(e) => edit('on' + e.target.checked, (i) => { i.on = e.target.checked })} />Włączone</label></Section>}
+      {!r.custom?.model && (
+        <Section title="Kolory i materiały">
+          {Object.entries(r.slots).map(([k, [label, def, kind]]) => {
+            const v = it.colors?.[k] ?? def, set = kind === 'fabric' || kind === 'leather' || kind === 'shade' ? SWATCHES.fabric : kind === 'metal' ? SWATCHES.metal : k === 'top' ? SWATCHES.top : SWATCHES.hard
+            return <div key={k}><h4><i className="dot" style={{ background: cssColor(v) }} />{label}</h4><Swatches value={v} options={set} onPick={(c) => edit('c' + k, (i) => { i.colors = { ...i.colors, [k]: c } })} /></div>
+          })}
+        </Section>
+      )}
+      <Section title="Lista zakupów" open={false}>
+        <Text label="Własna nazwa" value={it.name ?? ''} onChange={(v) => edit('n', (i) => { i.name = v || undefined })} />
+        <Num label="Cena" unit="zł" k={1} value={it.price ?? 0} max={1e6} onChange={(v) => edit('p', (i) => { i.price = v || undefined })} />
+        <p className="hint small">„{itemName(it)}” trafi z tą ceną na listę zakupów.</p>
+      </Section>
+    </>
+  )
+}
