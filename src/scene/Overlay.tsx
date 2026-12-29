@@ -3,8 +3,9 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import * as g from '../model/geometry'
-import { useStore } from '../model/store'
+import { pickItems, useStore } from '../model/store'
 import type { P3 } from '../model/types'
+import { useIssues } from '../ui/useIssues'
 import { cm, len3, m2, useDraft } from './stage'
 
 const TAPE = '#ffb300', BLUE = '#2f6bff'
@@ -52,9 +53,10 @@ export function Overlay() {
   const set = useStore((s) => s.set)
   const { pts, cursor, ghost } = useDraft()
   const plan = view === '2d', top = plan ? 6 : 0.03
-  const item = placing?.kind === 'item' && placing.item.x < 1e3 ? placing.item : sel?.kind === 'item' ? p.items.find((i) => i.id === sel.id) : undefined
+  const item = placing?.kind === 'item' && placing.item.x < 1e3 ? placing.item : sel?.kind === 'item' && !sel.more ? p.items.find((i) => i.id === sel.id) : undefined
   const near = useMemo(() => (item ? g.wallDistances(p, item) : []), [p, item])
   const selRoom = sel?.kind === 'room' ? sel.id : sel?.kind === 'wall' ? g.findEdge(p, sel.id)?.room.id : undefined
+  const issues = useIssues((s) => s.list), calib = useStore((s) => s.calib)
   const lift = (q: P3): P3 => (plan ? [q[0], 6, q[2]] : q)
 
   return (
@@ -87,6 +89,16 @@ export function Overlay() {
       {/* miarka */}
       {p.measures.map((m) => <Dim key={m.id} a={lift(m.a)} b={lift(m.b)} color={sel?.id === m.id ? BLUE : TAPE} cls={'tape' + (sel?.id === m.id ? ' on' : '')} onClick={() => set({ sel: { kind: 'measure', id: m.id } })} />)}
       {tool === 'measure' && cursor && (pts[0] ? <Dim a={lift(pts[0])} b={lift(cursor)} color={TAPE} cls="tape" /> : <mesh position={lift(cursor)} renderOrder={13} raycast={() => null}><sphereGeometry args={[0.03, 12, 8]} /><meshBasicMaterial color={TAPE} depthTest={false} transparent /></mesh>)}
+
+      {/* skalowanie podkładu */}
+      {calib && <Dim a={[calib[0].x, 6, calib[0].z]} b={[calib[1].x, 6, calib[1].z]} color={TAPE} cls="tape" />}
+      {tool === 'scale' && cursor && !calib && (pts[0] ? <Dim a={lift(pts[0])} b={lift(cursor)} color={TAPE} cls="tape" /> : <mesh position={lift(cursor)} renderOrder={13} raycast={() => null}><sphereGeometry args={[0.03, 12, 8]} /><meshBasicMaterial color={TAPE} depthTest={false} transparent /></mesh>)}
+
+      {/* uwagi do układu */}
+      {plan && issues.map((i) => <Label key={i.id} at={[i.at.x, 6, i.at.z]} cls={'issue' + (i.bad ? ' bad' : '')} text="!" onClick={() => { if (i.items.length) set({ sel: pickItems(i.items) }); useStore.getState().say(i.text, i.bad) }} />)}
+
+      {/* zaznaczanie obszarem */}
+      {tool === 'area' && pts[0] && cursor && <Line points={[[pts[0][0], top, pts[0][2]], [cursor[0], top, pts[0][2]], [cursor[0], top, cursor[2]], [pts[0][0], top, cursor[2]], [pts[0][0], top, pts[0][2]]]} color={BLUE} lineWidth={2} dashed dashSize={0.12} gapSize={0.08} depthTest={false} transparent renderOrder={12} />}
 
       {/* rysowanie pomieszczeń */}
       {tool === 'rect' && pts[0] && cursor && (() => {

@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CATALOG, CATEGORIES, itemName, resolve, type Mount } from '../catalog/items'
+import { CATALOG, CATEGORIES, resolve, type Mount } from '../catalog/items'
 import * as g from '../model/geometry'
-import { deleteProject, download, fileName, listProjects, loadProject, readAsDataURL, saveProject, type ProjectMeta } from '../model/storage'
+import { deleteProject, listProjects, loadProject, readAsDataURL, saveProject, type ProjectMeta } from '../model/storage'
 import { emptyProject, useStore } from '../model/store'
 import { ROOM_TYPES, uid, type CustomItem, type RoomType } from '../model/types'
 import { parseModel, sizeOf } from '../scene/models'
-import { cm, m2 } from '../scene/stage'
+import { cm } from '../scene/stage'
 import { Dialog, Num, Seg, Text } from './bits'
 
 /** Rzut do wskazywania ściany, z podglądem nowego pomieszczenia. */
-function MiniPlan({ wallId, onPick, preview }: { wallId?: string; onPick: (id: string) => void; preview?: { x: number; z: number }[] }) {
+export function MiniPlan({ wallId, onPick, preview }: { wallId?: string; onPick: (id: string) => void; preview?: { x: number; z: number }[] }) {
   const p = useStore((s) => s.project), [hot, setHot] = useState<string>()
   const pts = [...p.rooms.flatMap((r) => r.corners), ...(preview ?? [])], b = g.bounds(pts), m = 0.7
   const u = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 100
@@ -109,7 +109,7 @@ export function CustomDialog({ onClose }: { onClose: () => void }) {
             <b>{busy ? 'Wczytuję…' : c.model ? 'Model wczytany – kliknij, aby zmienić' : 'Wybierz lub upuść plik GLB, OBJ albo STL'}</b><span>Modele GLB znajdziesz u wielu producentów mebli i w bibliotekach 3D.</span>
           </label>
         ) : (
-          <label className="num"><span>Bryła bazowa</span><select value={c.base ?? ''} onChange={(e) => base(e.target.value)}><option value="" disabled>Wybierz…</option>{Object.entries(CATEGORIES).map(([k, l]) => <optgroup key={k} label={l}>{CATALOG.filter((x) => !x.ikea && x.cat === k).map((x) => <option key={x.id} value={x.id}>{x.name} – {x.desc}</option>)}</optgroup>)}</select></label>
+          <label className="num"><span>Bryła bazowa</span><select value={c.base ?? ''} onChange={(e) => base(e.target.value)}><option value="" disabled>Wybierz…</option>{Object.entries(CATEGORIES).filter(([k]) => k !== 'inst').map(([k, l]) => <optgroup key={k} label={l}>{CATALOG.filter((x) => !x.ikea && x.cat === k).map((x) => <option key={x.id} value={x.id}>{x.name} – {x.desc}</option>)}</optgroup>)}</select></label>
         )}
         <Text label="Nazwa" value={c.name} onChange={(name) => up({ name })} />
         <div className="grid3"><Num label="Szerokość" value={c.w} min={0.5} max={3000} onChange={(v) => dim('w', v)} /><Num label="Głębokość" value={c.d} min={0.5} max={3000} onChange={(v) => dim('d', v)} /><Num label="Wysokość" value={c.h} min={0.5} max={3000} onChange={(v) => dim('h', v)} /></div>
@@ -162,32 +162,6 @@ export function ProjectsDialog({ onClose, demo }: { onClose: () => void; demo: (
           {m.id !== cur.id && <button className="x" aria-label={`Usuń projekt ${m.name}`} onClick={async () => { if (confirm(`Trwale usunąć projekt „${m.name}”?`)) { await deleteProject(m.id); void load() } }}>×</button>}</li>
       ))}</ul>
       <p className="hint small">Projekty zapisują się automatycznie w tej przeglądarce. Żeby przenieść je na inny komputer, użyj eksportu.</p>
-    </Dialog>
-  )
-}
-
-export function ShoppingDialog({ onClose }: { onClose: () => void }) {
-  const p = useStore((s) => s.project), [only, setOnly] = useState<'all' | 'ikea'>('all')
-  const rows = useMemo(() => {
-    const m = new Map<string, { name: string; ikea: boolean; size: string; room: string; n: number; price: number; url?: string }>()
-    for (const it of p.items) {
-      const r = resolve(it.ref); if (r.gen === 'block' && !r.custom) continue
-      const size = [it.w, it.d, it.h].map((v) => Math.round(v * 1000) / 10).join(' × '), room = g.roomAt(p.rooms, it)?.name ?? '—', key = [itemName(it), size, room, it.price].join('|')
-      const e = m.get(key) ?? { name: itemName(it), ikea: r.ikea, size, room, n: 0, price: it.price ?? 0, url: r.url }
-      e.n++; m.set(key, e)
-    }
-    return [...m.values()].filter((r) => only === 'all' || r.ikea).sort((a, b) => a.room.localeCompare(b.room, 'pl') || a.name.localeCompare(b.name, 'pl'))
-  }, [p, only])
-  const sum = rows.reduce((s, r) => s + r.n * r.price, 0), zl = (v: number) => v.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })
-  const csv = () => {
-    const q = (v: unknown) => { const s = String(v); return `"${(/^[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"` }
-    download(fileName(p.name) + ' – lista zakupów.csv', '\ufeff' + [['Pomieszczenie', 'Produkt', 'Marka', 'Wymiary (cm)', 'Sztuk', 'Cena', 'Link'], ...rows.map((r) => [r.room, r.name, r.ikea ? 'IKEA' : '', r.size, r.n, r.price || '', r.url ?? ''])].map((r) => r.map(q).join(';')).join('\r\n'), 'text/csv')
-  }
-  return (
-    <Dialog title="Lista zakupów" onClose={onClose} wide>
-      <div className="bar"><Seg label="Zakres" value={only} onChange={setOnly} options={[['all', 'Wszystko'], ['ikea', 'Tylko IKEA']]} /><button className="btn" onClick={csv}>Pobierz CSV</button></div>
-      <div className="tablewrap"><table className="shop"><thead><tr><th>Pomieszczenie</th><th>Produkt</th><th>Wymiary (cm)</th><th>Szt.</th><th>Cena</th></tr></thead><tbody>{rows.map((r, i) => <tr key={i}><td>{r.room}</td><td>{r.url ? <a href={r.url} target="_blank" rel="noreferrer">{r.name}</a> : r.name}</td><td>{r.size}</td><td>{r.n}</td><td>{r.price ? zl(r.price * r.n) : '—'}</td></tr>)}</tbody></table></div>
-      <p className="hint small">{sum ? `Razem ${zl(sum)}. ` : ''}Ceny wpisujesz przy meblu, w sekcji „Lista zakupów”. Podłogi: {p.rooms.map((r) => `${r.name} ${m2(g.area(r.corners))}`).join(', ')}.</p>
     </Dialog>
   )
 }

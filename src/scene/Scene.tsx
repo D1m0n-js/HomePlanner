@@ -10,6 +10,7 @@ import { Interaction } from './Interaction'
 import { Items } from './Items'
 import { Overlay } from './Overlay'
 import { Rooms } from './Rooms'
+import { UnderlayPlane } from './UnderlayPlane'
 import { stage } from './stage'
 
 export function Scene() {
@@ -22,6 +23,7 @@ export function Scene() {
       <Rooms />
       <Items />
       <Overlay />
+      {view !== 'walk' && <UnderlayPlane plan={view === '2d'} />}
       {view === 'walk' ? <Walk /> : <Interaction />}
       <mesh rotation-x={-Math.PI / 2} position-y={-0.03} receiveShadow userData={{ pick: { kind: 'ground', id: '' } }}>
         <planeGeometry args={[400, 400]} />
@@ -81,10 +83,10 @@ function Light() {
 
 function Cameras() {
   const view = useStore((s) => s.view), id = useStore((s) => s.project.id)
-  const { size, camera, controls, invalidate } = useThree()
+  const { size, camera, controls, invalidate, setFrameloop } = useThree()
   const target = useRef(new THREE.Vector3())
   const fit = () => {
-    const p = useStore.getState().project, b = g.projectBounds(p), cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, w = Math.max(4, b.x1 - b.x0), d = Math.max(4, b.z1 - b.z0)
+    const p = useStore.getState().project, u = p.underlay, b = p.rooms.length || !u?.visible ? g.projectBounds(p) : { x0: u.x - u.w / 2, x1: u.x + u.w / 2, z0: u.z - (u.w * u.ratio) / 2, z1: u.z + (u.w * u.ratio) / 2 }, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, w = Math.max(4, b.x1 - b.x0), d = Math.max(4, b.z1 - b.z0)
     target.current.set(cx, 0, cz)
     if (view === '2d') {
       camera.position.set(cx, 60, cz)
@@ -100,6 +102,7 @@ function Cameras() {
   }
   stage.fit = fit
   stage.invalidate = invalidate
+  stage.pause = (on) => setFrameloop(on ? 'never' : view === 'walk' ? 'always' : 'demand')
   useEffect(() => { if (controls && view !== 'walk') fit() }, [controls, id, camera])
   return (
     <>

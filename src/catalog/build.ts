@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { woodGrain } from './textures'
+import { LEDGE_TOP, type OpeningType } from '../model/openings'
+import type { Ledge } from '../model/types'
+import { getTexture, woodGrain } from './textures'
 
 /*
  * Parametryczne modele mebli. Generator dostaje rzeczywiste wymiary w metrach i buduje bryłę
@@ -18,11 +20,16 @@ export function material(kind: Kind, value: string, on = false): THREE.MeshStand
   const key = `${kind}|${value}|${on}`
   const hit = mats.get(key)
   if (hit) return hit
-  const isWood = value.startsWith('wood:'), color = isWood ? value.slice(5) : value
+  const isWood = value.startsWith('wood:'), slab = value.startsWith('tex:') ? getTexture(value.slice(4)) : null
+  const color = isWood ? value.slice(5) : value.startsWith('tex:') ? (slab ? '#ffffff' : '#cccccc') : value
   const m = new THREE.MeshStandardMaterial({ color })
   m.roughness = { matte: 0.6, gloss: 0.14, fabric: 0.95, leather: 0.45, metal: 0.25, glass: 0.05, shade: 0.9, mirror: 0.02 }[kind]
   m.metalness = kind === 'metal' ? 0.85 : kind === 'mirror' ? 1 : 0
   if (isWood) { m.map = woodGrain(); m.color.multiplyScalar(1.25); m.roughness = 0.55; m.metalness = 0 }
+  if (slab) { // kamień, konglomerat: uv brył liczone są jak dla słojów 1,6 × 0,8 m
+    m.map = slab.map.clone(); m.map.repeat.set(1.6 / slab.size[0], 0.8 / slab.size[1]); m.map.needsUpdate = true
+    m.roughness = slab.rough; m.metalness = 0
+  }
   if (kind === 'glass') { m.transparent = true; m.opacity = 0.22; m.depthWrite = false; m.side = THREE.DoubleSide }
   if (kind === 'shade') { m.side = THREE.DoubleSide; if (on) { m.emissive.set('#ffdca8'); m.emissiveIntensity = 1.1 } }
   mats.set(key, m)
@@ -223,7 +230,7 @@ function tap(b: B, slot: string, x: number, y: number, z: number, kind: string, 
   } else {
     const r = reach / 2
     b.tube(slot, [[x, y, z], [x, y + H - r, z], [x, y + H - r * 0.3, z + r * 0.3], [x, y + H, z + r], [x, y + H - r * 0.3, z + reach - r * 0.3], [x, y + H - r, z + reach]], 0.012)
-    b.cyl(slot, 0.021, 0.07, x, y, z); b.rod(slot, [x + 0.018, y + 0.05, z], [x + 0.08, y + 0.08, z], 0.006)
+    b.cyl(slot, 0.021, 0.07, x, y, z); if (kind !== 'arc3') b.rod(slot, [x + 0.018, y + 0.05, z], [x + 0.08, y + 0.08, z], 0.006)
   }
 }
 
@@ -456,6 +463,7 @@ export const GENS: Record<string, Gen> = {
         const a = p.corner - 0.07
         b.box('plinth', w, pl, a, 0, 0, -d / 2 + a / 2); b.box('plinth', a, pl, d - a, -w / 2 + a / 2, 0, a / 2)
       } else b.box('plinth', w, pl, cd - 0.07, 0, 0, z0 - 0.02)
+      if (p.filler) { b.box('front', w, ch, 0.018, 0, pl, z0 + cd / 2 - 0.009); return }
       if (p.dish) { b.box('body', w, ch, cd - 0.02, 0, pl, z0 - 0.01); frontPanel(b, 'd', 0, pl, w, ch, z0 + cd / 2 - 0.018, p) }
       else if (p.corner) {
         // szafka narożna w kształcie L: skrzydło boczne wychodzi w stronę +z
@@ -463,10 +471,11 @@ export const GENS: Record<string, Gen> = {
         b.box('body', w, ch, a - 0.02, 0, pl, -d / 2 + a / 2 - 0.01); b.box('body', a - 0.02, ch, d - a, -w / 2 + a / 2 - 0.01, pl, a / 2)
         frontPanel(b, 'r', w / 2 - wing / 2 + 0.01, pl, wing - 0.02, ch, -d / 2 + a - 0.02, p)
         b.box('front', 0.018, ch - 0.004, d - a - 0.022, -w / 2 + a - 0.011, pl + 0.002, a / 2 + 0.01, 0.002)
+        if (p.run) return // wspólny blat jest osobnym elementem
         b.box('top', w, tt, a + 0.015, 0, h - tt, -d / 2 + a / 2 + 0.0075, 0.002); b.box('top', a + 0.015, tt, d - a - 0.015, -w / 2 + a / 2 + 0.0075, h - tt, a / 2 + 0.0075, 0.002)
         return
       } else carcass(b, w, cd, pl, ch, { ...p, openTop: !!p.sink }, 0, z0)
-      if (!tt) return
+      if (!tt || p.run) return
       if (p.sink) {
         const n = p.sink, sw = Math.min(w - 0.08, n > 1 ? 0.74 : 0.5), one = (sw - (n - 1) * 0.02) / n, sd = 0.4
         const hs = Array.from({ length: n }, (_, i) => [-sw / 2 + one / 2 + i * (one + 0.02), 0.03, one, sd] as [number, number, number, number])
@@ -486,7 +495,19 @@ export const GENS: Record<string, Gen> = {
       }
     },
   },
-  worktop: { label: 'Blat', slots: { top: ['Blat', OAK, 'matte'] }, build(b, w, d, h) { b.box('top', w, h, d, 0, 0, 0, 0.002) } },
+  worktop: { label: 'Blat', slots: { top: ['Blat', OAK, 'matte'] }, build(b, w, d, h, p) {
+    // cuts: wycięcia pod zlew i płytę, x liczone od środka blatu
+    const cuts = (p.cuts ?? []) as { x: number; k: string; w: number }[], sinks = cuts.filter((c) => c.k === 'sink')
+    if (sinks.length) {
+      const hs = sinks.map((c) => [c.x, 0.03, Math.min(c.w - 0.08, 0.5), 0.4] as [number, number, number, number])
+      b.ring('top', w, d, 0, 0, h, 0, 0, 0, 0.002, 0.045, 0, 0, hs)
+      for (const [x, z, a, c] of hs) { basin(b, 'steel', x, z, a, c, h + 0.0005, 0.18, 0.008); b.ring('steel', a + 0.04, c + 0.04, a - 0.012, c - 0.012, 0.003, x, h, z, 0.05, 0.045) }
+    } else b.box('top', w, h, d, 0, 0, 0, 0.002)
+    for (const c of cuts) if (c.k === 'hob') {
+      b.box('black', Math.min(c.w - 0.02, 0.79), 0.006, 0.51, c.x, h, 0.01, 0.002)
+      for (const [x, z, r] of [[-0.14, -0.12, 0.075], [0.14, -0.12, 0.09], [-0.14, 0.13, 0.09], [0.14, 0.13, 0.075]]) b.ring('steel', 2 * r, 2 * r, 2 * r - 0.004, 2 * r - 0.004, 0.0006, c.x + x, h + 0.006, z + 0.01, r, r)
+    }
+  } },
   island: {
     label: 'Wyspa kuchenna', slots: { front: ['Fronty', '#4a5a57', 'matte'], body: ['Korpus', '#4a5a57', 'matte'], top: ['Blat', '#ecebe7', 'gloss'], handle: HANDLE },
     build(b, w, d, h, p) {
@@ -529,7 +550,41 @@ export const GENS: Record<string, Gen> = {
   faucet: {
     label: 'Bateria', slots: { metal: ['Wykończenie', '#d9dcde', 'metal'] },
     build(b, w, d, h, p) {
-      if (p.kind === 'wall') { // bateria ścienna wannowa / prysznicowa
+      if (p.kind === 'cascade') { // kaskadowa: szeroka, płaska wylewka
+        const z = -d / 2 + 0.03
+        b.box('metal', w, h, 0.045, 0, 0, z, 0.004); b.box('metal', w, 0.012, d - 0.05, 0, h - 0.05, z + (d - 0.05) / 2, 0.003); b.box('metal', 0.02, 0.008, 0.08, 0, h, z + 0.02, 0.002)
+      } else if (p.kind === 'square') { // kanciasta
+        const z = -d / 2 + 0.03
+        b.box('metal', 0.042, h * 0.86, 0.042, 0, 0, z, 0.003); b.box('metal', 0.034, 0.018, d - 0.05, 0, h * 0.72, z + (d - 0.05) / 2, 0.003); b.box('metal', 0.04, 0.01, 0.1, 0, h * 0.9, z + 0.02, 0.002)
+      } else if (p.kind === 'retro') { // dwa kurki, wylewka łabędzia
+        const z = -d / 2 + 0.03
+        for (const s of [-1, 1]) { const x = s * (w / 2 - 0.03); b.lathe('metal', [[0, 0], [0.026, 0], [0.026, 0.008], [0.013, 0.02], [0.013, 0.045], [0.019, 0.055], [0, 0.06]], x, 0, z); for (const a of [0, 1]) b.rod('metal', a ? [x - 0.03, 0.065, z] : [x, 0.065, z - 0.03], a ? [x + 0.03, 0.065, z] : [x, 0.065, z + 0.03], 0.006); b.ball('white', 0.008, x, 0.072, z) }
+        b.lathe('metal', [[0, 0], [0.027, 0], [0.027, 0.01], [0.014, 0.03], [0, 0.03]], 0, 0, z); b.tube('metal', [[0, 0.02, z], [0, h * 0.7, z], [0, h, z + d * 0.3], [0, h * 0.86, z + d * 0.62], [0, h * 0.62, z + d * 0.7]], 0.011)
+      } else if (p.kind === 'three') { // trzyotworowa, minimalistyczna
+        const z = -d / 2 + 0.03
+        for (const s of [-1, 1]) { const x = s * (w / 2 - 0.028); b.cyl('metal', 0.024, 0.045, x, 0, z); b.rod('metal', [x, 0.035, z], [x + s * 0.05, 0.035, z], 0.005) }
+        tap(b, 'metal', 0, 0, z, 'arc3', h, d - 0.06)
+      } else if (p.kind === 'built') { // podtynkowa umywalkowa: rozeta i wylewka ze ściany
+        const z = -d / 2, y = h * 0.5
+        if (p.sq) b.box('metal', w, h * 0.9, 0.01, 0, h * 0.05, z + 0.005, 0.003); else for (const x of [0, w * 0.32]) b.cyl('metal', 0.034, 0.01, x, y - 0.005, z + 0.005, 0.034, [Math.PI / 2, 0, 0])
+        p.sq ? b.box('metal', 0.034, 0.02, d - 0.01, -w * 0.12, y - 0.01, 0, 0.003) : b.tube('metal', [[0, y, z], [0, y, d / 2 - 0.05], [0, y - 0.012, d / 2 - 0.015], [0, y - 0.035, d / 2 - 0.012]], 0.012, 0.3)
+        b.rod('metal', [w * 0.32, y, z], [w * 0.32, y, z + 0.05], 0.016); b.rod('metal', [w * 0.32, y, z + 0.045], [w * 0.32, y + 0.07, z + 0.05], 0.005)
+      } else if (p.kind === 'rim') { // na brzeg wanny: wylewka, pokrętła, słuchawka
+        const z = -d / 2 + 0.04, xs = [-1, -0.4, 0.3, 1].map((k) => k * (w / 2 - 0.03))
+        for (const x of [xs[0], xs[2]]) { b.cyl('metal', 0.024, 0.05, x, 0, z); b.rod('metal', [x, 0.05, z], [x, 0.055, z + 0.05], 0.006) }
+        b.tube('metal', [[xs[1], 0, z], [xs[1], h * 0.6, z], [xs[1], h * 0.75, z + 0.04], [xs[1], h * 0.6, z + d * 0.75]], 0.013)
+        b.cyl('metal', 0.022, 0.02, xs[3], 0, z); b.rod('metal', [xs[3], 0.01, z], [xs[3], h, z + 0.01], 0.012)
+      } else if (p.kind === 'thermo') { // termostat natynkowy
+        const z = -d / 2, y = h / 2
+        for (const s of [-0.075, 0.075]) b.cyl('metal', 0.032, 0.03, s, y - 0.015, z + 0.015, 0.032, [Math.PI / 2, 0, 0])
+        b.rod('metal', [-w / 2 + 0.05, y, z + 0.055], [w / 2 - 0.05, y, z + 0.055], 0.021)
+        for (const s of [-1, 1]) { b.rod('metal', [s * (w / 2 - 0.05), y, z + 0.055], [s * w / 2, y, z + 0.055], 0.025); b.rod('dark', [s * (w / 2 - 0.052), y, z + 0.055], [s * (w / 2 - 0.05), y, z + 0.055], 0.0255) }
+        b.cyl('metal', 0.012, 0.03, 0, y - 0.05, z + 0.055)
+      } else if (p.kind === 'hygienic') { // bidetka
+        const z = -d / 2, y = h * 0.8
+        b.box('metal', 0.06, 0.06, 0.012, 0, y - 0.03, z + 0.006, 0.003); b.rod('metal', [0, y - 0.1, z + 0.04], [0, y + 0.03, z + 0.035], 0.011); b.cyl('metal', 0.019, 0.02, 0, y + 0.025, z + 0.035)
+        b.tube('metal', [[0, y - 0.1, z + 0.04], [0.02, h * 0.15, z + 0.05], [0.06, 0.01, z + 0.05], [0.07, h * 0.3, z + 0.03], [0.05, y, z + 0.02]], 0.006)
+      } else if (p.kind === 'wall') { // bateria ścienna wannowa / prysznicowa
         const z = -d / 2
         for (const s of [-0.075, 0.075]) b.cyl('metal', 0.032, 0.05, s, h * 0.55 - 0.025, z + 0.025, 0.024, [Math.PI / 2, 0, 0])
         b.rod('metal', [-0.12, h * 0.55, z + 0.07], [0.12, h * 0.55, z + 0.07], 0.022)
@@ -544,6 +599,12 @@ export const GENS: Record<string, Gen> = {
   wc: {
     label: 'Toaleta', slots: { ceramic: ['Ceramika', '#f8f8f6', 'gloss'], handle: ['Przycisk', '#d5d8da', 'metal'] },
     build(b, w, d, h, p) {
+      if (p.square) { // forma kanciasta, podwieszana albo przyścienna stojąca
+        const y0 = p.hung ? h - 0.33 : 0, H = h - 0.03
+        b.box('ceramic', w, H - y0, d, 0, y0, 0, 0.035); b.box('ceramic', w, 0.028, d * 0.9, 0, H, d * 0.05, 0.012); b.box('ceramic', w, 0.05, d * 0.1, 0, H - 0.02, -d * 0.45, 0.008)
+        if (p.smart) { b.box('ceramic', w, 0.06, d * 0.26, 0, H, -d * 0.37, 0.015); b.box('dark', 0.06, 0.002, 0.03, w * 0.28, H + 0.06, -d * 0.37) }
+        return
+      }
       const hung = p.hung, L = hung ? d : d - 0.16, zc = d / 2 - L / 2, sh = hung ? h : 0.41, sy = L / w
       const prof: [number, number][] = hung ? [[0, sh - 0.3], [w * 0.2, sh - 0.29], [w * 0.36, sh - 0.17], [w * 0.47, sh - 0.06], [w * 0.48, sh - 0.03]] : [[0, 0], [w * 0.31, 0], [w * 0.3, 0.1], [w * 0.38, 0.26], [w * 0.48, 0.36], [w * 0.48, sh - 0.03]]
       b.lathe('ceramic', [...prof, [w * 0.36, sh - 0.03], [w * 0.28, sh - 0.14], [0, sh - 0.2]], 0, 0, zc, [1, 1, sy])
@@ -559,6 +620,14 @@ export const GENS: Record<string, Gen> = {
     label: 'Umywalka', slots: { ceramic: ['Ceramika', '#f8f8f6', 'gloss'] },
     build(b, w, d, h, p) {
       if (p.bowl) { const s = d / w; b.lathe('ceramic', [[0, 0], [w * 0.28, 0], [w * 0.42, h * 0.45], [w * 0.5, h], [w * 0.475, h], [w * 0.39, h * 0.45], [w * 0.24, 0.02], [0, 0.015]], 0, 0, 0, [1, 1, s]); b.cyl('steel', 0.025, 0.004, 0, 0.016, 0); return }
+      if (p.slab) { // prostokątna nablatowa lub wisząca
+        b.ring('ceramic', w, d, w - 0.03, d - 0.03, h, 0, 0, 0, 0.02, 0.018); b.box('ceramic', w - 0.02, 0.02, d - 0.02, 0, 0.0, 0, 0.005); b.cyl('steel', 0.025, 0.004, 0, 0.02, 0)
+        return
+      }
+      if (p.column) { // kolumna stojąca na podłodze
+        b.lathe('ceramic', [[0, 0], [w * 0.36, 0], [w * 0.4, h * 0.5], [w * 0.5, h - 0.01], [w * 0.49, h], [w * 0.44, h - 0.01], [w * 0.34, h - 0.12], [0, h - 0.14]], 0, 0, 0, [1, 1, d / w]); b.cyl('steel', 0.025, 0.004, 0, h - 0.138, 0)
+        return
+      }
       const bh = p.pedestal ? 0.17 : h
       b.ring('ceramic', w, d, w * 0.8, d * 0.62, bh * 0.75, 0, h - bh * 0.75, 0, 0.05, 0.08, 0, d * 0.1); b.box('ceramic', w * 0.86, 0.02, d * 0.86, 0, h - bh * 0.75, 0, 0.01); b.cyl('steel', 0.025, 0.004, 0, h - bh * 0.75 + 0.02, d * 0.1)
       if (p.pedestal) b.lathe('ceramic', [[0, 0], [0.11, 0], [0.075, 0.12], [0.08, 0.5], [0.13, h - bh * 0.7]], 0, 0, -d * 0.12)
@@ -584,6 +653,15 @@ export const GENS: Record<string, Gen> = {
         b.lathe('ceramic', [[R, h], [R * 0.985, h + 0.008], [R * 0.95, h], [R * 0.79, h * 0.5], [R * 0.66, 0.1], [0, 0.09]], 0, 0, 0, [1, 1, s]); b.cyl('steel', 0.03, 0.004, 0, 0.092, 0)
         return
       }
+      if (p.corner) { // asymetryczna: pełna szerokość z tyłu, ścięcie łukiem z przodu
+        const s = new THREE.Shape(), m = 0.07, k = p.side ?? 1, X = (v: number) => v * k, out = (q: THREE.Path, e: number) => { const l = w / 2 - e, t0 = d / 2 - e; q.moveTo(X(-l), t0); q.lineTo(X(l), t0); q.lineTo(X(l), -d * 0.02 + e * 0.4); q.bezierCurveTo(X(l), -d * 0.3, X(l * 0.3), -t0, X(-l * 0.35), -t0); q.lineTo(X(-l), -t0); q.closePath() }
+        out(s, 0)
+        const rim = s.clone(), hole = new THREE.Path(); out(hole, m); rim.holes.push(hole)
+        const up = (slot: string, sh: THREE.Shape, y: number, H: number) => b.add(slot, new THREE.ExtrudeGeometry(sh, { depth: H, bevelEnabled: false, curveSegments: 24 }), new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, y, 0))
+        up('front', rim, 0, h - 0.03); up('ceramic', rim, h - 0.03, 0.03)
+        const inner = new THREE.Shape(); out(inner, m - 0.01); up('ceramic', inner, 0.1, 0.02); const wallS = new THREE.Shape(), wh = new THREE.Path(); out(wallS, m - 0.004); out(wh, m + 0.008); wallS.holes.push(wh); up('ceramic', wallS, 0.1, h - 0.1); b.cyl('steel', 0.03, 0.004, 0, 0.12, -d * 0.15)
+        return
+      }
       b.ring('front', w, d, w - 0.04, d - 0.04, h - 0.03, 0, 0, 0, 0.004, 0.004)
       b.ring('ceramic', w, d, w - 0.16, d - 0.14, 0.03, 0, h - 0.03, 0, 0.012, 0.16)
       b.ring('ceramic', w - 0.14, d - 0.12, w - 0.16, d - 0.14, h - 0.14, 0, 0.11, 0, 0.16, 0.16); b.box('ceramic', w - 0.15, 0.02, d - 0.13, 0, 0.1, 0, 0.008); b.cyl('steel', 0.03, 0.004, w * 0.36, 0.121, 0)
@@ -593,6 +671,23 @@ export const GENS: Record<string, Gen> = {
     label: 'Kabina prysznicowa', slots: { ceramic: ['Brodzik', '#f8f8f6', 'gloss'], metal: ['Profile', '#d5d8da', 'metal'] },
     build(b, w, d, h, p) {
       const t = p.tray ?? 0.04
+      if (p.quad) { // półokrągła: narożnik ścian po lewej z tyłu
+        const R = Math.min(w, d) * 0.62, s = new THREE.Shape()
+        s.moveTo(-w / 2, d / 2); s.lineTo(w / 2, d / 2); s.lineTo(w / 2, -d / 2 + R); s.absarc(w / 2 - R, -d / 2 + R, R, 0, -Math.PI / 2, true); s.lineTo(-w / 2, -d / 2); s.closePath()
+        b.add('ceramic', new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: 24 }), new THREE.Matrix4().makeRotationX(-Math.PI / 2)); b.cyl('steel', 0.045, 0.004, 0, t, 0)
+        const g1 = new THREE.CylinderGeometry(R - 0.015, R - 0.015, h - t, 40, 1, true, 0, Math.PI / 2); b.add('glass', g1, new THREE.Matrix4().makeTranslation(w / 2 - R, t + (h - t) / 2, d / 2 - R))
+        for (const y of [t, h - 0.025]) { const q = new THREE.TorusGeometry(R - 0.015, 0.012, 8, 32, Math.PI / 2); b.add('metal', q, new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(w / 2 - R, y + 0.012, d / 2 - R)) }
+        for (const [px, pz, W, side] of [[-w / 2 + (w - R) / 2, d / 2 - 0.015, w - R, 0], [w / 2 - 0.015, -d / 2 + (d - R) / 2, d - R, 1]]) { b.box('glass', side ? 0.008 : W, h - t, side ? W : 0.008, px, t, pz); for (const y of [t, h - 0.025]) b.box('metal', side ? 0.02 : W, 0.025, side ? W : 0.02, px, y, pz) }
+        for (const [x, z] of [[-w / 2 + 0.01, d / 2 - 0.015], [w / 2 - 0.015, -d / 2 + 0.01], [w / 2 - R, d / 2 - 0.015], [w / 2 - 0.015, d / 2 - R]]) b.box('metal', 0.02, h - t, 0.02, x, t, z)
+        return
+      }
+      if (p.niche || p.trayOnly) { // drzwi we wnęce albo sam brodzik
+        b.ring('ceramic', w, d, w - 0.08, d - 0.08, t, 0, 0, 0, 0.01, 0.02); b.box('ceramic', w - 0.06, t * 0.5, d - 0.06, 0, 0, 0); b.box('steel', Math.min(0.6, w * 0.5), 0.004, 0.06, 0, t * 0.5, -d / 2 + 0.12, 0.002)
+        if (p.trayOnly) return
+        for (const s of [-1, 1]) { b.box('glass', w / 2 + 0.03, h - t - 0.05, 0.008, s * (w / 4 - 0.015), t + 0.02, d / 2 - 0.02 - (s > 0 ? 0 : 0.025)); b.box('metal', 0.03, h - t, 0.045, s * (w / 2 - 0.015), t, d / 2 - 0.03) }
+        b.box('metal', w, 0.045, 0.045, 0, h - 0.045, d / 2 - 0.03); b.box('metal', w, 0.02, 0.045, 0, t, d / 2 - 0.03); b.rod('metal', [0.05, 0.95, d / 2 + 0.02], [0.05, 1.25, d / 2 + 0.02], 0.009)
+        return
+      }
       if (t) { b.ring('ceramic', w, d, w - 0.08, d - 0.08, t, 0, 0, 0, 0.01, 0.02); b.box('ceramic', w - 0.06, t * 0.5, d - 0.06, 0, 0, 0); b.cyl('steel', 0.045, 0.004, 0, t * 0.5, 0) }
       const pane = (W: number, x: number, z: number, side: boolean) => { b.box('glass', side ? 0.008 : W, h - t, side ? W : 0.008, x, t, z); for (const y of [t, h - 0.02]) b.box('metal', side ? 0.018 : W, 0.02, side ? W : 0.018, x, y, z) }
       if (p.walkin) { pane(w, 0, d / 2 - 0.01, false); for (const s of [-1, 1]) b.box('metal', 0.018, h - t, 0.018, s * (w / 2 - 0.009), t, d / 2 - 0.01); b.rod('metal', [w * 0.3, h - 0.01, d / 2], [w * 0.3, h - 0.01, -d / 2], 0.008); return }
@@ -606,15 +701,58 @@ export const GENS: Record<string, Gen> = {
     label: 'Zestaw prysznicowy', slots: { metal: ['Wykończenie', '#d9dcde', 'metal'] },
     build(b, w, d, h, p) {
       const z = -d / 2
+      const head = (x: number, y: number, zz: number, R: number) => (p.sq ? b.box('metal', 2 * R, 0.01, 2 * R, x, y, zz, 0.002) : b.cyl('metal', R, 0.01, x, y, zz))
+      const hand = (x: number, y: number) => { b.cyl('metal', 0.05, 0.02, x, y, z + 0.1, 0.055, [1.1, 0, 0]); b.rod('metal', [x, y - 0.18, z + 0.04], [x, y, z + 0.09], 0.012); b.cyl('metal', 0.022, 0.03, x, y - 0.14, z + 0.015, 0.022, [Math.PI / 2, 0, 0]); b.tube('metal', [[x, y - 0.18, z + 0.04], [x + 0.05, y - 0.55, z + 0.05], [x + 0.02, Math.max(0.04, y - 0.75), z + 0.04], [x - 0.04, Math.max(0.06, y - 0.68), z + 0.01]], 0.006) }
+      if (p.kind === 'built') { // podtynkowy: ramię z deszczownicą, płytka z pokrętłami, słuchawka
+        const R = w * 0.36
+        b.rod('metal', [0, h - 0.03, z], [0, h - 0.03, d / 2 - R], 0.012); head(0, h - 0.05, d / 2 - R, R)
+        if (p.sq) b.box('metal', 0.14, 0.2, 0.01, 0, 0.12, z + 0.005, 0.003); else b.cyl('metal', 0.085, 0.01, 0, 0.215, z + 0.005, 0.085, [Math.PI / 2, 0, 0])
+        for (const y of [0.17, 0.26]) b.cyl('metal', 0.022, 0.035, 0, y - 0.017, z + 0.025, 0.022, [Math.PI / 2, 0, 0])
+        hand(w / 2 - 0.06, h * 0.62)
+        return
+      }
+      if (p.kind === 'ceiling') { b.box('metal', w, 0.012, d, 0, 0.0, 0, 0.003); b.cyl('metal', 0.014, h, 0, 0.01, 0); b.cyl('metal', 0.04, 0.01, 0, h - 0.01, 0); return }
+      if (p.kind === 'panel') { // panel z dyszami
+        b.box('metal', w, h, 0.03, 0, 0, z + 0.025, 0.006); b.box('metal', w * 0.9, 0.018, d - 0.06, 0, h - 0.03, 0.02, 0.004)
+        for (const y of [0.35, 0.5, 0.65]) for (const x of [-0.25, 0.25]) b.cyl('dark', 0.022, 0.012, x * w, h * y, z + 0.044, 0.022, [Math.PI / 2, 0, 0])
+        b.cyl('dark', 0.026, 0.03, 0, h * 0.24, z + 0.05, 0.026, [Math.PI / 2, 0, 0]); hand(w / 2 + 0.04, h * 0.62)
+        return
+      }
+      if (p.kind === 'rail') { // drążek ze słuchawką
+        b.rod('metal', [0, 0.05, z + 0.05], [0, h - 0.03, z + 0.05], 0.011); for (const y of [0.08, h - 0.06]) b.rod('metal', [0, y, z], [0, y, z + 0.05], 0.013)
+        b.box('metal', 0.03, 0.05, 0.05, 0, h * 0.74, z + 0.06, 0.004); b.rod('metal', [0, h * 0.62, z + 0.09], [0, h * 0.82, z + 0.12], 0.012); b.cyl('metal', 0.05, 0.02, 0, h * 0.82, z + 0.13, 0.055, [1.1, 0, 0])
+        b.tube('metal', [[0, h * 0.62, z + 0.09], [0.06, h * 0.25, z + 0.09], [0.03, 0.05, z + 0.06], [0, 0.02, z + 0.02]], 0.006); b.cyl('metal', 0.025, 0.012, 0, 0.02, z + 0.006, 0.025, [Math.PI / 2, 0, 0])
+        return
+      }
       b.rod('metal', [0, 0.02, z + 0.05], [0, h - 0.02, z + 0.05], 0.011); for (const y of [0.12, h * 0.8]) b.rod('metal', [0, y, z], [0, y, z + 0.05], 0.012)
       b.rod('metal', [-0.13, 0.05, z + 0.055], [0.13, 0.05, z + 0.055], 0.024)
-      if (p.rain !== false) { b.tube('metal', [[0, h - 0.03, z + 0.05], [0, h, z + 0.09], [0, h, d / 2 - w / 2]], 0.011); b.cyl('metal', w / 2, 0.01, 0, h - 0.05, d / 2 - w / 2); b.cyl('metal', 0.015, 0.05, 0, h - 0.045, d / 2 - w / 2) }
+      if (p.rain !== false) { b.tube('metal', [[0, h - 0.03, z + 0.05], [0, h, z + 0.09], [0, h, d / 2 - w / 2]], 0.011); head(0, h - 0.05, d / 2 - w / 2, w / 2); b.cyl('metal', 0.015, 0.05, 0, h - 0.045, d / 2 - w / 2) }
       b.cyl('metal', 0.05, 0.02, 0.05, h * 0.55, z + 0.13, 0.055, [1.1, 0, 0]); b.rod('metal', [0.05, h * 0.38, z + 0.07], [0.05, h * 0.55, z + 0.12], 0.012)
       b.tube('metal', [[0.05, h * 0.38, z + 0.07], [0.09, h * 0.16, z + 0.08], [0.06, 0.1, z + 0.09], [0.02, 0.05, z + 0.06]], 0.006)
     },
   },
   towelrad: { label: 'Grzejnik drabinkowy', slots: { metal: ['Kolor', '#f4f4f2', 'gloss'] }, build(b, w, d, h) { for (const s of [-1, 1]) b.rod('metal', [s * (w / 2 - 0.018), 0, 0], [s * (w / 2 - 0.018), h, 0], 0.017); const n = Math.round(h / 0.055); for (let i = 1; i < n; i++) if (i % 7) b.rod('metal', [-w / 2 + 0.018, (i * h) / n, d * 0.2], [w / 2 - 0.018, (i * h) / n, d * 0.2], 0.011) } },
   radiator: { label: 'Grzejnik', slots: { metal: ['Kolor', '#f6f6f4', 'gloss'] }, build(b, w, d, h) { b.box('metal', w, h, d * 0.3, 0, 0, d * 0.3, 0.006); b.box('metal', w - 0.02, h * 0.92, d * 0.5, 0, h * 0.04, -d * 0.12); const n = Math.round(w / 0.04); for (let i = 1; i < n; i++) b.box('metal', 0.012, h * 0.9, 0.006, -w / 2 + (i * w) / n, h * 0.05, d * 0.46, 0.002) } },
+  drain: { label: 'Odpływ', slots: { metal: ['Ruszt', '#c9ccd0', 'metal'] }, build(b, w, d, h, p) { b.box('metal', w, h, d, 0, 0, 0, 0.001); const n = p.plain ? 0 : Math.max(3, Math.round(w / 0.05)); for (let i = 0; i < n; i++) b.box('dark', (w / n) * 0.62, 0.001, d * 0.34, -w / 2 + ((i + 0.5) * w) / n, h, 0) } },
+  urinal: { label: 'Pisuar', slots: { ceramic: ['Ceramika', '#f8f8f6', 'gloss'], metal: ['Spłuczka', '#d9dcde', 'metal'] }, build(b, w, d, h) { b.box('ceramic', w, h, 0.08, 0, 0, -d / 2 + 0.04, 0.03); b.lathe('ceramic', [[0, 0], [w * 0.22, 0.02], [w * 0.42, h * 0.22], [w * 0.48, h * 0.42], [w * 0.42, h * 0.42], [w * 0.3, h * 0.24], [0, h * 0.12]], 0, 0, -d / 2 + 0.08, [1, 1, (d - 0.09) / (w * 0.48)]); b.box('metal', 0.1, 0.1, 0.01, 0, h + 0.12, -d / 2 + 0.006, 0.003) } },
+  bathacc: {
+    label: 'Dodatek łazienkowy', slots: { metal: ['Wykończenie', '#d9dcde', 'metal'], front: ['Wstawka', '#f4f4f1', 'gloss'] },
+    build(b, w, d, h, p) {
+      const z = -d / 2, post = (x: number, y: number, L = d - 0.02) => { b.cyl('metal', 0.024, 0.008, x, y - 0.004, z + 0.004, 0.024, [Math.PI / 2, 0, 0]); b.rod('metal', [x, y, z], [x, y, z + L], 0.008) }
+      if (p.kind === 'paper') { post(-w / 2 + 0.02, h * 0.75); b.rod('metal', [-w / 2 + 0.02, h * 0.75, z + d - 0.05], [w / 2 - 0.02, h * 0.75, z + d - 0.05], 0.007); b.rod('white', [-w / 2 + 0.035, h * 0.75, z + d - 0.05], [w / 2 - 0.02, h * 0.75, z + d - 0.05], 0.045); b.box('white', w - 0.06, h * 0.55, 0.001, 0.008, h * 0.2, z + d - 0.006) }
+      else if (p.kind === 'brush') { b.cyl('front', w / 2 - 0.01, h * 0.42, 0, 0, 0, w / 2 - 0.004); b.rod('metal', [0, h * 0.4, 0], [0, h, 0], 0.008); b.cyl('metal', w / 2 - 0.012, 0.01, 0, h * 0.42, 0) }
+      else if (p.kind === 'hook') { for (const s of w > 0.15 ? [-1, 0, 1] : [0]) { const x = s * (w / 2 - 0.03); b.cyl('metal', 0.022, 0.008, x, h * 0.6, z + 0.004, 0.022, [Math.PI / 2, 0, 0]); b.tube('metal', [[x, h * 0.6, z], [x, h * 0.45, z + d * 0.7], [x, h * 0.75, d / 2 - 0.01]], 0.007) } if (w > 0.15) b.box('metal', w, 0.03, 0.01, 0, h * 0.5, z + 0.005, 0.003) }
+      else if (p.kind === 'bar') { for (const s of [-1, 1]) post(s * (w / 2 - 0.025), h / 2, d - 0.015); const n = p.n ?? 1; for (let i = 0; i < n; i++) b.rod('metal', [-w / 2 + 0.01, h / 2, d / 2 - 0.015 - i * 0.05], [w / 2 - 0.01, h / 2, d / 2 - 0.015 - i * 0.05], 0.009); if (p.towel) { b.box('linen', w * 0.6, 0.42, 0.012, 0, h / 2 - 0.41, d / 2 + 0.0, 0.004); b.box('linen', w * 0.6, 0.3, 0.012, 0, h / 2 - 0.29, d / 2 - 0.034, 0.004) } }
+      else if (p.kind === 'ring') { post(0, h - 0.03, d * 0.6); b.add('metal', new THREE.TorusGeometry(w / 2 - 0.008, 0.006, 10, 36), new THREE.Matrix4().makeTranslation(0, h - 0.03 - w / 2 + 0.008, z + d * 0.6)) }
+      else if (p.kind === 'grab') { b.tube('metal', [[-w / 2 + 0.03, h / 2, z], [-w / 2 + 0.03, h / 2, d / 2 - 0.03], [-w / 2 + 0.07, h / 2, d / 2 - 0.016], [w / 2 - 0.07, h / 2, d / 2 - 0.016], [w / 2 - 0.03, h / 2, d / 2 - 0.03], [w / 2 - 0.03, h / 2, z]], 0.016, 0.2); for (const s of [-1, 1]) b.cyl('metal', 0.035, 0.008, s * (w / 2 - 0.03), h / 2 - 0.004, z + 0.004, 0.035, [Math.PI / 2, 0, 0]) }
+      else if (p.kind === 'soap') { b.cyl('front', w / 2, h * 0.68, 0, 0, 0); b.cyl('metal', w * 0.16, h * 0.18, 0, h * 0.68, 0); b.rod('metal', [0, h * 0.92, -0.004], [0, h * 0.92, d / 2 + 0.01], 0.006); b.cyl('metal', w * 0.22, h * 0.05, 0, h * 0.88, 0) }
+      else if (p.kind === 'cup') { b.cyl('front', w / 2 - 0.004, h * 0.55, 0, 0, 0, w / 2); b.rod('metal', [0.008, 0.02, 0], [0.028, h, 0.01], 0.004); b.rod('leaf', [-0.01, 0.02, 0.005], [-0.028, h * 0.95, -0.01], 0.004) }
+      else if (p.kind === 'shelf') { b.box('glass', w, 0.008, d - 0.01, 0, h * 0.35, 0.005); for (const s of [-1, 1]) b.box('metal', 0.02, h * 0.5, d * 0.5, s * (w / 2 - 0.05), h * 0.1, z + d * 0.25, 0.003); b.rod('metal', [-w / 2 + 0.01, h * 0.8, d / 2 - 0.01], [w / 2 - 0.01, h * 0.8, d / 2 - 0.01], 0.005); for (const s of [-1, 1]) b.rod('metal', [s * (w / 2 - 0.05), h * 0.8, d / 2 - 0.01], [s * (w / 2 - 0.05), h * 0.35, d / 2 - 0.01], 0.004) }
+      else if (p.kind === 'basket') { for (const y of [0, h - 0.008]) for (const [W, D, x, zz] of [[w, 0.008, 0, -d / 2 + 0.004], [w, 0.008, 0, d / 2 - 0.004], [0.008, d, -w / 2 + 0.004, 0], [0.008, d, w / 2 - 0.004, 0]]) b.box('metal', W, 0.008, D, x, y, zz); const n = Math.round(w / 0.03); for (let i = 0; i <= n; i++) b.box('metal', 0.004, 0.004, d, -w / 2 + (i * w) / n, 0.002, 0) }
+      else if (p.kind === 'laundry') { b.box('front', w, h - 0.03, d, 0, 0, 0, 0.02); for (let i = 1; i < 9; i++) b.box('dark', w * 0.8, 0.004, 0.002, 0, (i * h) / 10, d / 2); b.box('front', w + 0.01, 0.03, d + 0.01, 0, h - 0.03, 0, 0.008) }
+      else { b.cyl('front', w / 2, h - 0.02, 0, 0, 0, w / 2); b.cyl('metal', w / 2 + 0.002, 0.02, 0, h - 0.02, 0); b.box('dark', w * 0.3, 0.02, 0.06, 0, 0.0, d / 2 - 0.01, 0.004) }
+    },
+  },
   washer: {
     label: 'Pralka / suszarka', slots: { front: ['Obudowa', '#f4f5f5', 'gloss'] },
     build(b, w, d, h) {
@@ -681,6 +819,31 @@ export const GENS: Record<string, Gen> = {
   vase: { label: 'Wazon', slots: { pot: ['Wazon', '#5f7a77', 'gloss'] }, build(b, w, _d, h) { b.lathe('pot', [[0, 0], [w * 0.3, 0], [w * 0.5, h * 0.35], [w * 0.38, h * 0.7], [w * 0.2, h * 0.88], [w * 0.26, h], [w * 0.22, h], [w * 0.16, h * 0.86], [0, h * 0.5]]) } },
   books: { label: 'Książki', slots: { front: ['Kolor główny', '#7a4b3a', 'matte'], body: ['Kolor dodatkowy', '#dcd5c6', 'matte'] }, build(b, w, d, h) { let x = -w / 2, i = 0; while (x < w / 2 - 0.02) { const t = 0.018 + ((i * 7) % 5) * 0.005; b.box(['front', 'body', 'dark'][i % 3], t - 0.001, h * (0.78 + ((i * 3) % 5) * 0.055), d * (0.85 + (i % 3) * 0.05), x + t / 2, 0, 0); x += t; i++ } } },
   fireplace: { label: 'Kominek', slots: { body: ['Obudowa', '#ecebe7', 'matte'] }, build(b, w, d, h) { const o = Math.min(w * 0.6, 0.9), oh = h * 0.5; for (const s of [-1, 1]) b.box('body', (w - o) / 2, h - 0.05, d, s * (o / 2 + (w - o) / 4), 0, 0); b.box('body', o, h - 0.05 - oh - 0.12, d, 0, oh + 0.12, 0); b.box('body', o, 0.12, d, 0, 0, 0); b.box('dark', o, oh, 0.02, 0, 0.12, -d / 2 + 0.01); b.box('body', w + 0.06, 0.05, d + 0.04, 0, h - 0.05, 0.01, 0.004); b.box('glass', o, oh, 0.006, 0, 0.12, d / 2 - 0.02); for (let i = 0; i < 3; i++) b.cyl('soil', 0.035, o * 0.6, 0, 0.16 + (i === 2 ? 0.06 : 0) - o * 0.3 + 0.035, (i - 0.5) * 0.09 * (i === 2 ? 0 : 1), 0.035, [0, 0, Math.PI / 2]); b.box('ember', o * 0.5, 0.03, 0.12, 0, 0.12, 0, 0.01) } },
+  ac: { label: 'Klimatyzator', slots: { front: ['Obudowa', '#f6f7f7', 'gloss'] }, build(b, w, d, h) { b.box('front', w, h, d, 0, 0, 0, 0.03); b.box('dark', w * 0.88, 0.03, 0.03, 0, 0.012, d / 2 - 0.02, 0.004); b.box('front', w * 0.88, 0.008, 0.07, 0, 0.01, d / 2 - 0.01, 0.002, [0.5, 0, 0]) } },
+  inst: {
+    label: 'Punkt instalacji', slots: { front: ['Osprzęt', '#f7f7f5', 'gloss'] },
+    build(b, w, d, h, p) {
+      const z = -d / 2, face: [number, number, number] = [Math.PI / 2, 0, 0]
+      if (p.kind === 'floor') { b.box('steel', w, h, d, 0, 0, 0, 0.002); b.box('dark', w * 0.7, 0.001, d * 0.7, 0, h, 0); return }
+      if (p.kind === 'point') { b.cyl('front', w / 2, h, 0, 0, 0, w * 0.46); b.cyl('dark', w * 0.2, 0.003, 0, -0.002, 0); return }
+      if (p.kind === 'panel') { b.box('front', w, h, d, 0, 0, 0, 0.004); b.box('dark', w * 0.8, h * 0.7, 0.002, 0, h * 0.15, d / 2); return }
+      if (p.kind === 'screen') { b.box('front', w, h, d, 0, 0, 0, 0.004); b.box('black', w * 0.8, h * 0.76, 0.002, -w * 0.05, h * 0.12, d / 2); return }
+      if (p.kind === 'box') { b.box('front', w, h, d, 0, 0, 0, 0.006); b.cyl('dark', w * 0.18, 0.004, 0, h / 2 - 0.002, d / 2, w * 0.18, face); return }
+      if (p.kind === 'pipe') { b.cyl('dark', w / 2, d, 0, h / 2 - d / 2, 0, w / 2, face); b.cyl('steel', w * 0.4, 0.002, 0, h / 2 - 0.001, d / 2, w * 0.4, face); return }
+      if (p.kind === 'grille') { b.box('front', w, h, d, 0, 0, 0, 0.003); for (let i = 1; i < 8; i++) b.box('dark', w * 0.8, h * 0.05, 0.002, 0, h * (0.08 + i * 0.105), d / 2); return }
+      if (p.kind === 'valve') { for (let i = 0; i < p.n; i++) { const x = p.n > 1 ? (i - 0.5) * (w - 0.05) : 0; b.cyl('steel', 0.024, 0.006, x, h / 2 - 0.003, z + 0.003, 0.024, face); b.rod('steel', [x, h / 2, z], [x, h / 2, d / 2 - 0.01], 0.011); b.rod(p.n > 1 && i === 0 ? 'ember' : 'steel', [x - 0.014, h / 2, d / 2 - 0.008], [x + 0.014, h / 2, d / 2 - 0.008], 0.012) } return }
+      b.box('front', w, h, d * 0.7, 0, 0, z + d * 0.35, 0.003)
+      const n = p.n ?? 1
+      for (let i = 0; i < n; i++) {
+        const x = (i - (n - 1) / 2) * 0.072
+        if (p.keys) for (let q = 0; q < p.keys; q++) b.box('front', 0.052 / p.keys - 0.002, 0.052, d * 0.4, x + (q - (p.keys - 1) / 2) * (0.052 / p.keys), h / 2 - 0.026, d / 2 - d * 0.2, 0.002)
+        else if (p.knob) b.cyl('front', 0.018, d * 0.6, x, h / 2 - d * 0.3, d / 2 - d * 0.1, 0.02, face)
+        else if (p.port || (p.usb && i === 1)) for (const s of [-1, 1]) b.box('dark', 0.013, 0.01, 0.002, x + s * 0.012, h / 2 - 0.005, z + d * 0.72)
+        else if (p.lid) { b.box('front', 0.06, 0.056, d * 0.4, x, h / 2 - 0.028, d / 2 - d * 0.2, 0.003); b.box('dark', 0.02, 0.004, 0.001, x, h / 2 - 0.02, d / 2) }
+        else { b.cyl('dark', 0.021, 0.002, x, h / 2 - 0.001, z + d * 0.7, 0.021, face); b.cyl('front', 0.0195, 0.003, x, h / 2 - 0.0015, z + d * 0.7, 0.0195, face); for (const s of [-1, 1]) b.cyl('black', 0.0026, 0.002, x + s * 0.0095, h / 2 - 0.001, z + d * 0.84, 0.0026, face); b.cyl('steel', 0.0024, 0.006, x, h / 2 + 0.006, z + d * 0.8, 0.0024, face) }
+      }
+    },
+  },
   block: { label: 'Bryła (słup, komin, zabudowa)', slots: { body: ['Powierzchnia', '#eeeeeb', 'matte'] }, build(b, w, d, h, p) { p.round ? b.cyl('body', w / 2, h) : b.box('body', w, h, d) } },
 }
 
@@ -695,11 +858,63 @@ export const slotsOf = (gen: string, over?: Record<string, string>): Slots =>
 
 /* ---------- drzwi i okna ---------- */
 
-export interface OpeningLook { kind: 'door' | 'window' | 'pass'; leaves: number; glazed?: boolean; slide?: boolean; solid?: boolean; w: number; h: number; t: number; color: string; hinge: 'l' | 'r'; swing: 'in' | 'out'; open: number; sill: number }
+export interface OpeningLook extends Omit<OpeningType, 'id' | 'name'> { t: number; hinge: 'l' | 'r'; swing: 'in' | 'out'; ledge?: Ledge | null }
+
+/** Skrzydło drzwi: środek w cx, dół na wysokości 5 mm. */
+function doorLeaf(b: B, o: OpeningLook, cx: number, lw: number, lh: number, T: number) {
+  const y0 = 0.005
+  if (o.full) {
+    b.box('glass', lw - 0.006, lh, 0.01, cx, y0, 0)
+    for (const y of [y0, lh - 0.045]) b.box('front', lw - 0.006, 0.05, 0.02, cx, y, 0, 0.002)
+    return
+  }
+  if (o.grid) { // stalowa rama ze szprosami
+    const q = 0.05, [n, m] = o.grid, k = 0.32, gw = lw - 2 * q, gh = lh - k - q
+    for (const s of [-1, 1]) b.box('front', q, lh, T, cx + s * (lw / 2 - q / 2), y0, 0)
+    b.box('front', gw, k, T * 0.8, cx, y0, 0); b.box('front', gw, q, T, cx, y0 + lh - q, 0)
+    for (let i = 1; i < n; i++) b.box('front', 0.022, gh, T * 0.8, cx - gw / 2 + (i * gw) / n, y0 + k, 0)
+    for (let i = 0; i < m; i++) b.box('front', gw, 0.022, T * 0.8, cx, y0 + k + (i * gh) / m, 0)
+    b.box('glass', gw, gh, 0.006, cx, y0 + k, 0)
+    return
+  }
+  if (o.glazed) {
+    const q = 0.11, low = o.half ? lh * 0.52 : 0.25, bars = o.half ? 0 : 2
+    for (const s of [-1, 1]) b.box('front', q, lh, T, cx + s * (lw / 2 - q / 2), y0, 0, 0.002)
+    for (const [y, k] of [[y0, low], [lh - q, q]]) b.box('front', lw - 2 * q, k, T, cx, y, 0, 0.002)
+    for (let k = 1; k <= bars; k++) b.box('front', lw - 2 * q, 0.025, T * 0.7, cx, low + (k * (lh - low - q)) / 3, 0)
+    b.box('glass', lw - 2 * q, lh - low - q, 0.006, cx, low + y0, 0)
+    return
+  }
+  if (o.barn) {
+    const n = Math.max(3, Math.round(lw / 0.14))
+    for (let i = 0; i < n; i++) b.box('front', lw / n - 0.004, lh, T * 0.6, cx - lw / 2 + ((i + 0.5) * lw) / n, y0, 0, 0.002)
+    const D = Math.hypot(lw - 0.2, lh * 0.5 - 0.2)
+    for (const s of [-1, 1]) {
+      const z = s * T * 0.42
+      for (const y of [y0 + 0.06, lh * 0.5 - 0.06, lh - 0.18]) b.box('front', lw - 0.01, 0.12, 0.016, cx, y, z, 0.002)
+      for (const y of [lh * 0.27, lh * 0.73]) b.box('front', D, 0.1, 0.014, cx, y - 0.05, z, 0.002, [0, 0, Math.atan2(lh * 0.5 - 0.3, lw - 0.1)])
+    }
+    return
+  }
+  b.box('front', lw - 0.004, lh, T, cx, y0, 0, 0.002)
+  if (o.vents) for (const s of [-1, 1]) for (let i = -2; i <= 2; i++) b.cyl('handle', 0.024, 0.004, cx + i * 0.085, 0.16, s * (T / 2 + 0.001), 0.024, [Math.PI / 2, 0, 0])
+  if (!o.slide && !o.flat) for (const s of [-1, 1]) for (const [y, k] of o.solid ? [[0.2, lh - 0.4]] : [[0.18, 0.62], [0.98, lh - 1.16]]) b.box('front', lw - 0.28, k, 0.008, cx, y, s * (T / 2 + 0.003), 0.003)
+}
+
+/** Szyba w ramie z opcjonalnymi szprosami. */
+function pane(b: B, cx: number, y: number, w: number, h: number, q: number, z: number, grid?: [number, number]) {
+  for (const s of [-1, 1]) b.box('front', q, h, 0.06, cx + s * (w / 2 - q / 2), y, z, 0.004)
+  for (const v of [y, y + h - q]) b.box('front', w - 2 * q, q, 0.06, cx, v, z, 0.004)
+  b.box('glass', w - 2 * q, h - 2 * q, 0.02, cx, y + q, z - 0.002)
+  if (!grid) return
+  const gw = w - 2 * q, gh = h - 2 * q
+  for (let i = 1; i < grid[0]; i++) b.box('front', 0.022, gh, 0.034, cx - gw / 2 + (i * gw) / grid[0], y + q, z)
+  for (let i = 1; i < grid[1]; i++) b.box('front', gw, 0.022, 0.034, cx, y + q + (i * gh) / grid[1] - 0.011, z)
+}
 
 /** Lokalnie: x wzdłuż ściany, +z do wnętrza pomieszczenia, y = 0 na dole otworu. */
 export function buildOpening(o: OpeningLook): THREE.Group {
-  const root = new THREE.Group(), slots: Slots = { front: ['', o.color, 'matte'], handle: ['', '#8f9295', 'metal'], body: ['', '#9b958b', 'matte'] }
+  const root = new THREE.Group(), slots: Slots = { front: ['', o.color, 'matte'], handle: ['', '#8f9295', 'metal'], body: ['', '#9b958b', 'matte'], ledge: ['', o.ledge?.color ?? o.color, 'matte'] }
   const st = new B(), { w, h, t } = o
   const put = (b: B, x = 0, z = 0, ry = 0) => { const g = b.group(slots, undefined, false); g.position.set(x, 0, z); g.rotation.y = ry; root.add(g) }
   if (o.sill < 0.01) st.box('body', w, 0.006, t, 0, 0, 0)
@@ -709,43 +924,53 @@ export function buildOpening(o: OpeningLook): THREE.Group {
     const f = 0.04, D = t + 0.02
     for (const s of [-1, 1]) { st.box('front', f, h, D, s * (w / 2 - f / 2)); for (const z of [-1, 1]) st.box('front', 0.07, h + 0.05, 0.012, s * (w / 2 + 0.015), 0, z * (t / 2 + 0.006), 0.002) }
     st.box('front', w - 2 * f, f, D, 0, h - f, 0); for (const z of [-1, 1]) st.box('front', w + 0.1, 0.07, 0.012, 0, h - 0.02, z * (t / 2 + 0.006), 0.002)
+    const sd = o.side ? Math.min(o.side, w * 0.45) : 0, sx = o.hinge === 'l' ? 1 : -1, W = w - sd // doświetle po stronie klamki
+    if (sd) { st.box('front', f, h - f, D, sx * (w / 2 - sd), 0, 0); pane(st, sx * (w / 2 - f - (sd - 1.5 * f) / 2), 0, sd - 1.5 * f, h - f, 0.03, 0) }
     put(st)
-    const lw = (w - 2 * f) / o.leaves, lh = h - f - 0.008, T = 0.04
+    const lw = (W - (sd ? 1.5 : 2) * f) / o.leaves, lh = h - f - 0.008, T = 0.04
     for (let i = 0; i < o.leaves; i++) {
       const left = o.leaves === 2 ? i === 0 : o.hinge === 'l', d = left ? 1 : -1 // kierunek skrzydła od zawiasu
-      const b = new B(), cx = (d * lw) / 2
-      if (o.glazed) {
-        const q = 0.11
-        for (const s of [-1, 1]) b.box('front', q, lh, T, cx + s * (lw / 2 - q / 2), 0.005, 0, 0.002)
-        for (const [y, k] of [[0.005, 0.25], [lh - q, q]]) b.box('front', lw - 2 * q, k, T, cx, y, 0, 0.002)
-        for (const k of [1, 2]) b.box('front', lw - 2 * q, 0.025, T * 0.7, cx, 0.25 + (k * (lh - 0.25 - q)) / 3, 0)
-        b.box('glass', lw - 2 * q, lh - 0.25 - q, 0.006, cx, 0.255, 0)
-      } else {
-        b.box('front', lw - 0.004, lh, T, cx, 0.005, 0, 0.002)
-        if (!o.slide) for (const s of [-1, 1]) for (const [y, k] of o.solid ? [[0.2, lh - 0.4]] : [[0.18, 0.62], [0.98, lh - 1.16]]) b.box('front', lw - 0.28, k, 0.008, cx, y, s * (T / 2 + 0.003), 0.003)
+      const px = -d * (w / 2 - f), swing = -d * z0 * o.open
+      if (o.fold) { // dwa człony składane jak książka
+        const half = lw / 2, a = o.open * 1.45, z = z0 * (t / 2 - T / 2 + 0.005)
+        const b1 = new B(), b2 = new B()
+        doorLeaf(b1, o, (d * half) / 2, half, lh, T * 0.8); doorLeaf(b2, o, (d * half) / 2, half, lh, T * 0.8)
+        b2.cyl('handle', 0.016, 0.03, d * (half - 0.06), 1.0, z0 * -0.03, 0.016, [Math.PI / 2, 0, 0])
+        put(b1, px, z, -d * z0 * a); put(b2, px + d * half * Math.cos(a), z + z0 * half * Math.sin(a), d * z0 * a)
+        continue
       }
+      const b = new B(), cx = (d * lw) / 2
+      doorLeaf(b, o, cx, lw, lh, T)
       const hx = d * (lw - 0.06)
-      for (const s of [-1, 1]) if (o.slide) b.box('handle', 0.02, 0.2, 0.01, hx, 0.95, s * (T / 2 + 0.004), 0.003); else { b.cyl('handle', 0.025, 0.008, hx, 1.02, s * (T / 2 + 0.004), 0.025, [Math.PI / 2, 0, 0]); b.rod('handle', [hx, 1.024, s * T * 0.5], [hx, 1.024, s * (T / 2 + 0.045)], 0.009); b.rod('handle', [hx, 1.024, s * (T / 2 + 0.045)], [hx - d * 0.11, 1.024, s * (T / 2 + 0.045)], 0.009) }
-      const px = -d * (w / 2 - f)
-      if (o.slide) put(b, px - d * o.open * lw, z0 * (t / 2 + T / 2 + 0.02))
-      else put(b, px, z0 * (t / 2 - T / 2 + 0.005), -d * z0 * o.open * 1.65)
+      for (const s of [-1, 1]) if (o.slide) b.box('handle', 0.02, 0.2, 0.01, hx, 0.95, s * (T / 2 + 0.004), 0.003); else if (o.full) b.rod('handle', [hx, 0.8, s * 0.04], [hx, 1.3, s * 0.04], 0.012); else { b.cyl('handle', 0.025, 0.008, hx, 1.02, s * (T / 2 + 0.004), 0.025, [Math.PI / 2, 0, 0]); b.rod('handle', [hx, 1.024, s * T * 0.5], [hx, 1.024, s * (T / 2 + 0.045)], 0.009); b.rod('handle', [hx, 1.024, s * (T / 2 + 0.045)], [hx - d * 0.11, 1.024, s * (T / 2 + 0.045)], 0.009) }
+      if (o.slide) put(b, px - d * o.open * lw, o.pocket ? 0 : z0 * (t / 2 + T / 2 + 0.02))
+      else put(b, px, z0 * (t / 2 - T / 2 + 0.005), swing * 1.65)
     }
-    if (o.slide) { const r = new B(); r.box('handle', w * 2, 0.04, 0.03, (o.hinge === 'l' ? -1 : 1) * w * 0.5, h + 0.01, z0 * (t / 2 + 0.02)); put(r) }
+    if (o.slide && !o.pocket) { const r = new B(); r.box('handle', w * 2, 0.04, 0.03, o.leaves === 2 ? 0 : (o.hinge === 'l' ? -1 : 1) * w * 0.5, h + 0.01, z0 * (t / 2 + 0.02)); put(r) }
     return root
   }
   const f = 0.055, D = 0.07
   for (const s of [-1, 1]) st.box('front', f, h, D, s * (w / 2 - f / 2)); for (const y of [0, h - f]) st.box('front', w - 2 * f, f, D, 0, y, 0)
-  if (o.sill > 0.3) { st.box('front', w + 0.08, 0.025, t / 2 + 0.05, 0, -0.012, t / 4 + 0.025, 0.004); st.box('handle', w, 0.012, t / 2 + 0.03, 0, -0.006, -t / 4 - 0.015) }
+  if (o.ledge) { const l = o.ledge, dep = t / 2 + l.out; st.box('ledge', w + 2 * l.side, l.t, dep, 0, LEDGE_TOP - l.t, dep / 2, 0.004) }
+  if (o.sill > 0.3) st.box('handle', w, 0.012, t / 2 + 0.03, 0, -0.006, -t / 4 - 0.015)
+  const tr = o.transom ? Math.min(o.transom, h * 0.45) : 0, H = h - tr
+  if (tr) { st.box('front', w - 2 * f, f, D, 0, H - f, 0); pane(st, 0, H, w - 2 * f, tr - f, 0.045, 0.012) }
+  if (o.fixed) { pane(st, 0, f, w - 2 * f, h - 2 * f, 0.03, 0, o.grid); put(st); return root }
   put(st)
-  const lw = (w - 2 * f) / o.leaves, lh = h - 2 * f
+  const lw = (w - 2 * f) / o.leaves, lh = H - 2 * f
   for (let i = 0; i < o.leaves; i++) {
     const left = o.leaves === 1 ? o.hinge === 'l' : i < o.leaves / 2, d = left ? 1 : -1, b = new B(), cx = (d * lw) / 2, q = 0.06
-    for (const s of [-1, 1]) b.box('front', q, lh, 0.06, cx + s * (lw / 2 - q / 2), f, 0.012, 0.004)
-    for (const y of [f, f + lh - q]) b.box('front', lw - 2 * q, q, 0.06, cx, y, 0.012, 0.004)
-    b.box('glass', lw - 2 * q, lh - 2 * q, 0.02, cx, f + q, 0.01)
+    pane(b, cx, f, lw, lh, q, o.slide ? 0 : 0.012, o.grid)
     const hx = d * (lw - q / 2), hy = f + lh * (h > 1.8 ? 0.45 : 0.5)
+    if (o.slide) { // jedno skrzydło stałe, drugie przesuwa się przed nim
+      const moving = o.leaves === 1 || (o.hinge === 'l' ? i === 0 : i === o.leaves - 1), sgn = i === 0 ? 1 : -1
+      if (moving) b.rod('handle', [hx, hy - 0.15, 0.06], [hx, hy + 0.15, 0.06], 0.01)
+      put(b, (left ? -w / 2 + f + (o.leaves > 1 ? i * lw : 0) : w / 2 - f - (o.leaves - 1 - i) * lw) + (moving ? sgn * o.open * lw * 0.92 : 0), moving ? 0.034 : -0.034)
+      continue
+    }
     b.box('handle', 0.024, 0.06, 0.012, hx, hy - 0.03, 0.047, 0.003); b.box('handle', 0.016, 0.12, 0.014, hx, hy - 0.12, 0.066, 0.004)
-    put(b, left ? -w / 2 + f + (o.leaves > 1 ? i * lw : 0) : w / 2 - f - (o.leaves - 1 - i) * lw, 0, -d * (o.leaves === 3 && i === 1 ? 0 : o.open) * 1.5)
+    const still = (o.leaves === 3 && i === 1) || (o.leaves === 4 && (i === 1 || i === 2))
+    put(b, left ? -w / 2 + f + (o.leaves > 1 ? i * lw : 0) : w / 2 - f - (o.leaves - 1 - i) * lw, 0, -d * (still ? 0 : o.open) * 1.5)
   }
   return root
 }

@@ -4,8 +4,8 @@ import { useEffect } from 'react'
 import * as THREE from 'three'
 import { resolve } from '../catalog/items'
 import * as g from '../model/geometry'
-import { openingType } from '../model/openings'
-import { moveRoomTo, newOpening, reshape, useStore, type Sel } from '../model/store'
+import { hasLedge, LEDGE_TOP, ledgeOf, openingType } from '../model/openings'
+import { moveRoomTo, newOpening, pickItems, reshape, selItems, useStore, type Sel } from '../model/store'
 import type { Item, P3, Project, Vec2 } from '../model/types'
 import { uid } from '../model/types'
 import { openingFrame } from './Rooms'
@@ -18,6 +18,12 @@ const S = useStore.getState
 const round = (v: number, step: number) => Math.round(v / step) * step
 
 /** Wysokość powierzchni pod punktem – blat, szafka, stół. */
+/** Montaż przy ustawianiu; mała roślina staje na parapecie lub meblu, a bez nich na podłodze. */
+function mountOf(it: Item) {
+  const r = resolve(it.ref)
+  return r.gen === 'plant' && it.h <= 0.9 && it.w <= 0.35 ? 'surface' : r.mount
+}
+
 function surfaceBelow(p: Project, q: Vec2, self: string) {
   let top = 0
   for (const i of p.items) {
@@ -26,12 +32,18 @@ function surfaceBelow(p: Project, q: Vec2, self: string) {
     if (m === 'ceiling' || m === 'surface') continue
     if (g.pointInPoly(q, g.itemCorners(i))) top = Math.max(top, i.y + i.h)
   }
+  for (const o of p.openings) if (hasLedge(o)) { // parapet też jest półką
+    const f = openingFrame(p.rooms, o), l = ledgeOf(o)
+    if (!f) continue
+    const rel = g.sub(q, f), u = Math.abs(g.dot(rel, f.e.dir)), v = -g.dot(rel, f.e.n)
+    if (v > 0 && v < f.t / 2 + l.out && u < o.w / 2 + (v > f.t / 2 ? l.side : 0)) top = Math.max(top, o.sill + LEDGE_TOP)
+  }
   return top
 }
 
 /** Docelowe położenie mebla pod kursorem, zależnie od sposobu montażu. */
 export function placeItem(p: Project, it: Item, q: Vec2, free: boolean): Item {
-  const mount = resolve(it.ref).mount, room = g.roomAt(p.rooms, q)
+  const mount = mountOf(it), room = g.roomAt(p.rooms, q)
   if (mount === 'ceiling') return { ...it, x: q.x, z: q.z, y: Math.max(0, (room?.height ?? 2.6) - it.h) }
   if (mount === 'surface') return { ...it, x: q.x, z: q.z, y: surfaceBelow(p, q, it.id) }
   if (mount === 'wall' && !free) {
@@ -132,9 +144,23 @@ export function Interaction() {
         const q = onPlane(e, y)
         if (!q) return
         const next = placeItem(base, it, g.add(q, off), e.shiftKey || !S().snap)
-        if (resolve(it.ref).mount === 'floor') next.y = it.y
+        if (mountOf(it) === 'floor') next.y = it.y
         Object.assign(d.items.find((i) => i.id === id)!, { x: next.x, y: next.y, z: next.z, rot: next.rot })
       })
+    }
+    const dragMany = (ids: string[], hit: Hit) => {
+      const base = S().project, set = new Set(ids), y = hit.point.y
+      startDrag((d, e) => {
+        const q = onPlane(e, y)
+        if (!q) return
+        const step = S().snap && !e.shiftKey ? 0.05 : 0.01, dx = round(q.x - hit.point.x, step), dz = round(q.z - hit.point.z, step)
+        for (const i of d.items) if (set.has(i.id)) { const o = base.items.find((k) => k.id === i.id)!; i.x = o.x + dx; i.z = o.z + dz }
+      })
+    }
+    const dragUnderlay = (e0: PointerEvent) => {
+      const u = S().project.underlay, from = onPlane(e0)
+      if (!u || !from) return
+      startDrag((d, e) => { const q = onPlane(e); if (q) { d.underlay!.x = u.x + q.x - from.x; d.underlay!.z = u.z + q.z - from.z } })
     }
     const dragRoom = (id: string, hit: Hit) => {
       const base = S().project, room = base.rooms.find((r) => r.id === id)!
@@ -254,10 +280,11 @@ export function Interaction() {
       let q = onPlane(e)
       if (placing.kind === 'item') {
         // w 3D liczy się to, na co wskazuje kursor: blat pod lampką, ściana pod szafką
-        const mount = resolve(placing.item.ref).mount
+        const mount = mountOf(placing.item)
         if (S().view === '3d' && (mount === 'surface' || mount === 'wall')) {
           const h = pick(e)
-          if (h && (h.kind === 'wall' || h.kind === 'item')) q = { x: h.point.x, z: h.point.z }
+          const o = h?.kind === 'opening' && mount === 'surface' ? project.openings.find((x) => x.id === h.id) : undefined, sill = !!o && hasLedge(o) && Math.abs(h!.point.y - o.sill - LEDGE_TOP) < 0.08
+          if (h && (h.kind === 'wall' || h.kind === 'item' || sill)) q = { x: h.point.x, z: h.point.z }
         }
         if (q) S().set({ placing: { kind: 'item', item: placeItem(project, placing.item, q, e.shiftKey || !snap) } })
         return
@@ -322,9 +349,26 @@ export function Interaction() {
         } }
         return
       }
+      if (tool === 'plan') return dragUnderlay(e)
+      if (tool === 'area') {
+        const q = onPlane(e)
+        if (!q) return
+        const p: P3 = [q.x, 0, q.z]
+        lock(true)
+        useDraft.setState({ pts: [p], cursor: p })
+        drag = { live: true, move: (ev) => { const c = onPlane(ev); if (c) useDraft.setState({ cursor: [c.x, 0, c.z] }) }, end: () => {
+          const { pts, cursor } = useDraft.getState()
+          clearDraft()
+          if (!cursor) return
+          const b = g.bounds([flat(pts[0]), flat(cursor)]), ids = S().project.items.filter((i) => i.x >= b.x0 && i.x <= b.x1 && i.z >= b.z0 && i.z <= b.z1).map((i) => i.id)
+          S().set({ sel: pickItems(ids), ...(ids.length ? { tool: 'select' } : {}) })
+          if (!ids.length) S().say('W tym obszarze nie ma mebli.', true)
+        } }
+        return
+      }
       if (tool !== 'select' || !hit) return
       if (hit.kind === 'corner') dragCorner(hit.id)
-      else if (hit.kind === 'item') dragItem(hit.id, hit)
+      else if (hit.kind === 'item') { const ids = selItems(sel); if (ids.length > 1 && ids.includes(hit.id)) dragMany(ids, hit); else if (!e.ctrlKey && !e.metaKey) dragItem(hit.id, hit) }
       else if (hit.kind === 'opening') dragOpening(hit.id, hit)
       else if (hit.kind === 'wall' && (view === '2d' || (sel?.kind === 'wall' && sel.id === hit.id))) dragWall(hit.id, hit)
       else if (hit.kind === 'room' && sel?.kind === 'room' && sel.id === hit.id) dragRoom(hit.id, hit)
@@ -339,6 +383,7 @@ export function Interaction() {
       const { tool, placing } = S()
       if (placing) return updatePlacing(e)
       if (tool === 'measure') useDraft.setState({ cursor: measurePoint(e) })
+      else if (tool === 'scale') { const q = onPlane(e); useDraft.setState({ cursor: q && [q.x, 0, q.z] }) }
       else if (tool === 'poly') useDraft.setState({ cursor: gridPoint(e) })
       else if (tool === 'attach') useDraft.setState({ hover: wallUnder(e) })
     }
@@ -360,6 +405,14 @@ export function Interaction() {
         if (Math.hypot(...p.map((v, i) => v - pts[0][i])) > 0.005) { const m = { id: uid(), a: pts[0], b: p }; S().commit((x) => { x.measures.push(m) }); set({ sel: { kind: 'measure', id: m.id } }) }
         return useDraft.setState({ pts: [] })
       }
+      if (tool === 'scale') {
+        const q = onPlane(e), { pts } = useDraft.getState()
+        if (!q) return
+        if (!pts.length) return useDraft.setState({ pts: [[q.x, 0, q.z]] })
+        if (g.dist(flat(pts[0]), q) < 0.02) return
+        set({ calib: [flat(pts[0]), q] })
+        return clearDraft()
+      }
       if (tool === 'poly') {
         const p = gridPoint(e), { pts } = useDraft.getState()
         if (!p) return
@@ -375,6 +428,10 @@ export function Interaction() {
       if (tool === 'select') {
         const h = d.hit
         if (h?.kind === 'corner') return
+        if (h?.kind === 'item' && (e.shiftKey || e.ctrlKey || e.metaKey)) { // dokładanie i zdejmowanie z zaznaczenia
+          const ids = selItems(S().sel)
+          return set({ sel: pickItems(ids.includes(h.id) ? ids.filter((i) => i !== h.id) : [...ids, h.id]) })
+        }
         const next: Sel = !h || h.kind === 'ground' ? null : { kind: h.kind as 'item', id: h.id }
         set({ sel: next })
       }
@@ -386,16 +443,17 @@ export function Interaction() {
       const { sel, placing, view, tool, set } = S(), mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase()
       if (mod && k === 'z') { e.preventDefault(); clearDraft(); return e.shiftKey ? S().redo() : S().undo() }
       if (mod && k === 'y') { e.preventDefault(); return S().redo() }
+      if (mod && k === 'a') { e.preventDefault(); const r = sel?.kind === 'room' ? S().project.rooms.find((x) => x.id === sel.id) : undefined; return set({ sel: pickItems(S().project.items.filter((i) => !r || g.pointInPoly(i, r.corners)).map((i) => i.id)) }) }
       if (mod && k === 'd') { e.preventDefault(); return S().duplicate() }
       if (mod || view === 'walk') { if (e.key === 'Escape') set({ view: '3d' }); return }
-      if (e.key === 'Escape') { clearDraft(); return set({ placing: null, tool: 'select', ...(placing || tool !== 'select' ? {} : { sel: null }) }) }
+      if (e.key === 'Escape') { clearDraft(); return set({ placing: null, tool: 'select', calib: null, ...(placing || tool !== 'select' ? {} : { sel: null }) }) }
       if (e.key === 'Enter' && tool === 'poly') return closePoly()
       if (e.key === 'Delete' || e.key === 'Backspace') return S().remove()
       if (k === 'm') { clearDraft(); return set({ tool: tool === 'measure' ? 'select' : 'measure', placing: null }) }
       if (k === 'r') {
         const a = e.shiftKey ? Math.PI / 12 : Math.PI / 2
         if (placing?.kind === 'item') return set({ placing: { kind: 'item', item: { ...placing.item, rot: placing.item.rot + a } } })
-        if (sel?.kind === 'item') return S().commit((d) => { d.items.find((i) => i.id === sel.id)!.rot += a })
+        if (sel?.kind === 'item') return S().rotateItems(selItems(sel), a)
         if (sel?.kind === 'room') return S().rotateRoom(sel.id, a)
         if (sel?.kind === 'opening') return S().commit((d) => { const o = d.openings.find((i) => i.id === sel.id)!; if (o.hinge === 'l') o.hinge = 'r'; else { o.hinge = 'l'; o.swing = o.swing === 'in' ? 'out' : 'in' } })
       }
@@ -404,7 +462,7 @@ export function Interaction() {
         e.preventDefault()
         const s = e.shiftKey ? 0.1 : 0.01, v = { x: arrow[0] * s, z: arrow[1] * s }
         S().commit((d) => {
-          if (sel.kind === 'item') { const i = d.items.find((x) => x.id === sel.id)!; i.x += v.x; i.z += v.z } else { const r = d.rooms.find((x) => x.id === sel.id)!; moveRoomTo(d, r, g.translate(current(r).corners, v), (q) => ({ x: q.x + v.x, z: q.z + v.z })) }
+          if (sel.kind === 'item') { const ids = selItems(sel); for (const i of d.items) if (ids.includes(i.id)) { i.x += v.x; i.z += v.z } } else { const r = d.rooms.find((x) => x.id === sel.id)!; moveRoomTo(d, r, g.translate(current(r).corners, v), (q) => ({ x: q.x + v.x, z: q.z + v.z })) }
         })
       }
     }

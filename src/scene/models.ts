@@ -5,18 +5,18 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { buildModel } from '../catalog/build'
-import { resolve } from '../catalog/items'
+import { itemParams, resolve } from '../catalog/items'
 import type { CustomItem, Item } from '../model/types'
 
 const built = new Map<string, THREE.Group>()
 
 /** Model wbudowany; geometria współdzielona między identycznymi meblami. */
-export function itemModel(it: Pick<Item, 'ref' | 'w' | 'd' | 'h' | 'colors' | 'on'>): THREE.Group {
-  const r = resolve(it.ref)
-  const key = JSON.stringify([r.gen, r.p, r.slots, it.w, it.d, it.h, it.colors, !!it.on])
+export function itemModel(it: Pick<Item, 'ref' | 'w' | 'd' | 'h' | 'colors' | 'on' | 'p'>): THREE.Group {
+  const r = resolve(it.ref), p = itemParams(it)
+  const key = JSON.stringify([r.gen, p, r.slots, it.w, it.d, it.h, it.colors, !!it.on])
   let g = built.get(key)
   if (!g) {
-    g = buildModel(r.gen, r.p, it.w, it.d, it.h, r.slots, it.colors, !!it.on)
+    g = buildModel(r.gen, p, it.w, it.d, it.h, r.slots, it.colors, !!it.on)
     built.set(key, g)
     if (built.size > 400) { const k = built.keys().next().value!; built.get(k)!.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); built.delete(k) }
   }

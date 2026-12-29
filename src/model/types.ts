@@ -17,6 +17,8 @@ export interface Wall {
   height?: number
   /** brak = wykończenie całego pomieszczenia */
   finish?: Finish
+  /** listwa przy tej ścianie; brak = tak jak w całym pomieszczeniu */
+  skirting?: boolean
 }
 
 /** Narożnik trzyma ścianę biegnącą do następnego narożnika. Punkty leżą na WEWNĘTRZNYM licu ściany. */
@@ -33,6 +35,29 @@ export interface Room {
   wallFinish: Finish
   floor: { tex: string; rot: number; scale: number }
   skirting: boolean
+  /** brak = biała listwa z wersji 1.0.0 */
+  skirt?: Skirt
+}
+
+/** Listwa przypodłogowa. Wymiary w metrach. */
+export interface Skirt {
+  /** kolor, `wood:#…` albo `tex:<id powierzchni>` */
+  color: string
+  h: number
+  t: number
+  profile: 'flat' | 'round' | 'bevel' | 'classic'
+}
+
+/** Parapet wewnętrzny. Brak pola w oknie = parapet domyślny (tak jak w wersji 1.0.0). */
+export interface Ledge {
+  on: boolean
+  /** wysunięcie przed lico ściany */
+  out: number
+  /** wystawanie na boki poza otwór, z każdej strony */
+  side: number
+  t: number
+  /** kolor, `wood:#…` albo `tex:<id powierzchni>` */
+  color: string
 }
 
 export interface Opening {
@@ -49,6 +74,7 @@ export interface Opening {
   swing: 'in' | 'out'
   /** 0–1 */
   open: number
+  ledge?: Ledge
 }
 
 export interface Item {
@@ -66,10 +92,45 @@ export interface Item {
   price?: number
   /** światło włączone */
   on?: boolean
+  /** parametry modelu nadpisujące katalogowe (elementy z kreatora kuchni) */
+  p?: Record<string, any>
+  /** elementy jednej zabudowy kuchennej */
+  group?: string
 }
 
 export type P3 = [number, number, number]
 export interface Measure { id: string; a: P3; b: P3 }
+
+/** Obraz planu pod rzutem 2D. x, z – środek, w – szerokość w metrach. */
+export interface Underlay { data: string; ratio: number; x: number; z: number; w: number; rot: number; opacity: number; visible: boolean; locked: boolean }
+
+/** Moduł ciągu kuchennego; szerokość w metrach. */
+export type KitchenKind = 'draw' | 'door' | 'sink' | 'dish' | 'hob' | 'washer' | 'fridge' | 'oven' | 'pantry' | 'filler'
+export interface KitchenMod { t: KitchenKind; w: number }
+export interface Kitchen {
+  wallId: string
+  /** odsunięcie początku ciągu od lewego narożnika ściany */
+  from: number
+  main: KitchenMod[]
+  /** ramiona zabudowy na sąsiednich ścianach (kształt L lub U) */
+  left?: KitchenMod[]
+  right?: KitchenMod[]
+  upper: boolean
+  upperH: number
+  hood: boolean
+  front: string
+  body: string
+  top: string
+  metal: string
+  handle: 'bar' | 'knob' | 'groove' | 'none'
+}
+
+export interface CostSettings { prices: Record<string, number>; waste: number; coats: number; cover: number }
+
+/** Część projektu, która różni się między wariantami. */
+export type VariantData = Pick<Project, 'rooms' | 'openings' | 'items' | 'measures' | 'exterior' | 'kitchens'>
+/** Aktywny wariant nie ma `data` – jego zawartość leży bezpośrednio w projekcie. */
+export interface Variant { id: string; name: string; data?: VariantData }
 
 export interface Project {
   id: string
@@ -80,6 +141,12 @@ export interface Project {
   openings: Opening[]
   items: Item[]
   measures: Measure[]
+  /* Pola dodane po 1.0.0 są opcjonalne, żeby starsze projekty wczytywały się bez zmian. */
+  underlay?: Underlay
+  kitchens?: Record<string, Kitchen>
+  cost?: CostSettings
+  variants?: Variant[]
+  variant?: string
 }
 
 /** Własny mebel: model GLB/OBJ/STL albo parametryczny na bazie wbudowanego generatora. */

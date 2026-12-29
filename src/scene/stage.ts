@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import type { P3, Vec2 } from '../model/types'
 
 /** Uchwyty do bieżącej sceny dla kodu spoza <Canvas> (zrzut ekranu, dopasowanie widoku). */
-export const stage: { gl?: THREE.WebGLRenderer; scene?: THREE.Scene; camera?: THREE.Camera; controls?: any; fit?: () => void; invalidate?: () => void } = {}
+export const stage: { gl?: THREE.WebGLRenderer; scene?: THREE.Scene; camera?: THREE.Camera; controls?: any; fit?: () => void; invalidate?: () => void; pause?: (on: boolean) => void } = {}
 
 /** Stan narzędzi w trakcie rysowania – nie trafia do projektu ani historii. */
 interface Draft {

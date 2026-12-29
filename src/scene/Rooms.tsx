@@ -1,9 +1,9 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useReducer, useRef } from 'react'
 import * as THREE from 'three'
-import { buildOpening } from '../catalog/build'
+import { buildOpening, material } from '../catalog/build'
 import * as g from '../model/geometry'
-import { openingType } from '../model/openings'
+import { hasLedge, ledgeOf, openingType } from '../model/openings'
 import { useStore } from '../model/store'
 import type { Opening, Room } from '../model/types'
 import { buildWalls, ceilingGeo, floorGeo, paintMaterial, texMaterial, type WallGeo } from './geo'
@@ -63,6 +63,8 @@ export function Rooms() {
   )
 }
 
+const skirtMaterial = (c: string) => (c.startsWith('tex:') ? texMaterial(c.slice(4)) : c.startsWith('wood:') ? material('matte', c) : paintMaterial(c))
+
 function WallMesh({ w, exterior, mark, plan }: { w: WallGeo; exterior: string; mark: 'hot' | 'sel' | null; plan: boolean }) {
   const has = (b: THREE.BufferGeometry) => b.attributes.position.count > 0
   return (
@@ -71,7 +73,7 @@ function WallMesh({ w, exterior, mark, plan }: { w: WallGeo; exterior: string; m
       {has(w.cap) && <mesh geometry={w.cap} material={capMat} />}
       {has(w.paint) && <mesh geometry={w.paint} material={paintMaterial(w.finish.color)} receiveShadow />}
       {has(w.tiled) && w.finish.tex && <mesh geometry={w.tiled} material={texMaterial(w.finish.tex)} receiveShadow />}
-      {has(w.skirting) && <mesh geometry={w.skirting} material={paintMaterial('#f7f7f5')} receiveShadow />}
+      {has(w.skirting) && <mesh geometry={w.skirting} material={skirtMaterial(w.skirtColor)} receiveShadow />}
       {mark && (plan ? [w.cap, w.body] : [w.paint, w.tiled, w.cap]).map((b, i) => has(b) && <mesh key={i} geometry={b} material={mark === 'hot' ? hotMat : selMat} renderOrder={2} />)}
     </>
   )
@@ -103,7 +105,7 @@ export function openingFrame(rooms: Room[], o: Pick<Opening, 'wallId' | 'offset'
 function OpeningMesh({ o, rooms, plan, selected }: { o: Opening; rooms: Room[]; plan: boolean; selected: boolean }) {
   const f = openingFrame(rooms, o), type = openingType(o.type)
   const t = f?.t ?? 0.1
-  const model = useMemo(() => buildOpening({ kind: type.kind, leaves: type.leaves, glazed: type.glazed, slide: type.slide, solid: type.solid, w: o.w, h: o.h, t, color: o.color, hinge: o.hinge, swing: o.swing, open: o.open, sill: o.sill }), [type, o.w, o.h, t, o.color, o.hinge, o.swing, o.open, o.sill])
+  const model = useMemo(() => buildOpening({ ...type, w: o.w, h: o.h, t, color: o.color, hinge: o.hinge, swing: o.swing, open: o.open, sill: o.sill, ledge: hasLedge(o) ? ledgeOf(o) : null }), [type, o.w, o.h, t, o.color, o.hinge, o.swing, o.open, o.sill, o.ledge])
   useEffect(() => () => model.traverse((m) => (m as THREE.Mesh).geometry?.dispose()), [model])
   if (!f) return null
   return (
@@ -120,7 +122,7 @@ const ink = new THREE.MeshBasicMaterial({ color: '#17212b' }), inkSel = new THRE
 function PlanSymbol({ o, t, selected, y }: { o: Opening; t: number; selected: boolean; y: number }) {
   const type = openingType(o.type), line = selected ? inkSel : ink
   const arc = useMemo(() => {
-    const lw = o.w / Math.max(1, type.leaves)
+    const lw = (o.w - (type.side ?? 0)) / Math.max(1, type.leaves) / (type.fold ? 2 : 1)
     return new THREE.RingGeometry(lw - 0.012, lw + 0.012, 32, 1, 0, Math.PI / 2).rotateX(Math.PI / 2)
   }, [o.w, type])
   const bar = (k: string, x: number, z: number, w: number, d: number, m: THREE.Material, dy = 0) => <mesh key={k} position={[x, y + dy, z]} material={m}><boxGeometry args={[w, 0.004, d]} /></mesh>
@@ -131,9 +133,12 @@ function PlanSymbol({ o, t, selected, y }: { o: Opening; t: number; selected: bo
       {[-1, 1].map((k) => bar('j' + k, k * (o.w / 2 - 0.012), 0, 0.024, t, line, 0.004))}
       {type.kind === 'window' && [-1, 1].map((k) => bar('w' + k, 0, k * (t / 2 - 0.012), o.w, 0.024, line, 0.004))}
       {type.kind === 'window' && bar('g', 0, 0, o.w, 0.03, selected ? inkSel : pane, 0.004)}
-      {type.kind === 'door' && type.slide && bar('sl', o.w * 0.3 * (o.hinge === 'l' ? -1 : 1), s * (t / 2 + 0.03), o.w, 0.04, line, 0.004)}
+      {hasLedge(o) && (() => { const l = ledgeOf(o); return bar('le', 0, t / 2 + l.out / 2, o.w + 2 * l.side, l.out, selected ? inkSel : pane, 0.002) })()}
+      {type.side && bar('sd', (o.hinge === 'l' ? 1 : -1) * (o.w / 2 - type.side / 2), 0, type.side, 0.03, pane, 0.004)}
+      {type.kind === 'door' && type.slide && type.leaves === 1 && bar('sl', o.w * (type.pocket ? 0.6 : 0.3) * (o.hinge === 'l' ? -1 : 1), type.pocket ? 0 : s * (t / 2 + 0.03), o.w, 0.04, type.pocket ? pane : line, 0.004)}
+      {type.kind === 'door' && type.slide && type.leaves === 2 && [-1, 1].map((k) => bar('sl' + k, k * o.w * 0.4, s * (t / 2 + 0.03), o.w / 2, 0.04, line, 0.004))}
       {type.kind === 'door' && !type.slide && Array.from({ length: type.leaves }, (_, i) => {
-        const left = type.leaves === 2 ? i === 0 : o.hinge === 'l', d = left ? 1 : -1, lw = o.w / type.leaves
+        const left = type.leaves === 2 ? i === 0 : o.hinge === 'l', d = left ? 1 : -1, lw = (o.w - (type.side ?? 0)) / type.leaves / (type.fold ? 2 : 1)
         return (
           <group key={i} position={[(-d * o.w) / 2, y + 0.004, (s * t) / 2]}>
             <mesh position={[d * 0.018, 0, (s * lw) / 2]} material={line}><boxGeometry args={[0.036, 0.004, lw]} /></mesh>

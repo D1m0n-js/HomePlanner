@@ -2,11 +2,11 @@ import type { CustomItem, Item } from '../model/types'
 import { GENS, slotsOf, type Params, type Slots } from './build'
 
 export type Mount = 'floor' | 'wall' | 'ceiling' | 'surface'
-export type Category = 'living' | 'bedroom' | 'storage' | 'dining' | 'kitchen' | 'bath' | 'light' | 'deco' | 'tech'
+export type Category = 'living' | 'bedroom' | 'storage' | 'dining' | 'kitchen' | 'bath' | 'light' | 'deco' | 'tech' | 'inst'
 
 export const CATEGORIES: Record<Category, string> = {
   living: 'Salon', bedroom: 'Sypialnia i dzieci', storage: 'Przechowywanie', dining: 'Stoły, krzesła, biuro', kitchen: 'Kuchnia',
-  bath: 'Łazienka', light: 'Oświetlenie', deco: 'Dodatki', tech: 'Sprzęt i zabudowa',
+  bath: 'Łazienka', light: 'Oświetlenie', deco: 'Dodatki', tech: 'Sprzęt i zabudowa', inst: 'Instalacje',
 }
 
 export interface CatalogItem {
@@ -195,6 +195,66 @@ S('mirror-l', 'Lustro', 'z oświetleniem', 'bath', 'mirror', [[80, 4, 70]], { li
 S('b-tall', 'Słupek', 'łazienkowy', 'bath', 'cabinet', [[35, 32, 160]], { layout: 'l,o*.5,l', handle: 'groove' }, { mount: 'wall', elev: 30 })
 S('washer', 'Pralka', 'ładowana od przodu', 'bath', 'washer', [[60, 60, 85], [60, 45, 85]])
 S('dryer', 'Suszarka', 'bębnowa', 'bath', 'washer', [[60, 62, 85]])
+// baterie – ciąg dalszy
+S('b-tap-sq', 'Bateria', 'umywalkowa kanciasta', 'bath', 'faucet', [[5, 16, 17]], { kind: 'square' }, { mount: 'surface', elev: 85 })
+S('b-tap-hi', 'Bateria', 'umywalkowa wysoka', 'bath', 'faucet', [[5, 18, 30]], { kind: 'arc' }, { mount: 'surface', elev: 85 })
+S('b-tap-hisq', 'Bateria', 'umywalkowa wysoka, kanciasta', 'bath', 'faucet', [[5, 19, 30]], { kind: 'square' }, { mount: 'surface', elev: 85, c: { metal: '#26282a' } })
+S('b-tap-cas', 'Bateria', 'umywalkowa kaskadowa', 'bath', 'faucet', [[6, 17, 18]], { kind: 'cascade' }, { mount: 'surface', elev: 85 })
+S('b-tap-retro', 'Bateria', 'umywalkowa retro, dwa kurki', 'bath', 'faucet', [[20, 17, 18]], { kind: 'retro' }, { mount: 'surface', elev: 85, c: { metal: '#b99a63' } })
+S('b-tap-3', 'Bateria', 'umywalkowa trzyotworowa', 'bath', 'faucet', [[22, 18, 20]], { kind: 'three' }, { mount: 'surface', elev: 85, c: { metal: '#8d8678' } })
+S('b-tap-in', 'Bateria', 'umywalkowa podtynkowa', 'bath', 'faucet', [[20, 20, 10]], { kind: 'built' }, { mount: 'wall', elev: 100, c: { metal: '#26282a' } })
+S('b-tap-insq', 'Bateria', 'umywalkowa podtynkowa z płytką', 'bath', 'faucet', [[22, 20, 9]], { kind: 'built', sq: true }, { mount: 'wall', elev: 100 })
+S('b-tap-rim', 'Bateria', 'wannowa na brzeg, ze słuchawką', 'bath', 'faucet', [[42, 20, 20]], { kind: 'rim' }, { mount: 'surface', elev: 56 })
+S('b-tap-bcas', 'Bateria', 'wannowa kaskadowa', 'bath', 'faucet', [[16, 18, 14]], { kind: 'cascade' }, { mount: 'surface', elev: 56, c: { metal: '#26282a' } })
+S('b-tap-ther', 'Bateria', 'prysznicowa termostatyczna', 'bath', 'faucet', [[32, 9, 8]], { kind: 'thermo' }, { mount: 'wall', elev: 105 })
+S('b-tap-thera', 'Bateria', 'wannowa termostatyczna', 'bath', 'faucet', [[32, 20, 14]], { kind: 'wall', spout: true }, { mount: 'wall', elev: 68, c: { metal: '#26282a' } })
+S('b-tap-hyg', 'Bateria', 'bidetowa ze słuchawką', 'bath', 'faucet', [[14, 8, 45]], { kind: 'hygienic' }, { mount: 'wall', elev: 45 })
+S('b-tap-bid', 'Bateria', 'bidetowa stojąca', 'bath', 'faucet', [[5, 13, 13]], { kind: 'low' }, { mount: 'surface', elev: 42 })
+// prysznice i odpływy
+S('sh-sq', 'Deszczownica', 'kwadratowa, z baterią', 'bath', 'showerset', [[25, 45, 115]], { sq: true }, { mount: 'wall', elev: 100 })
+S('sh-gold', 'Deszczownica', 'złota szczotkowana', 'bath', 'showerset', [[25, 45, 115]], {}, { mount: 'wall', elev: 100, c: { metal: '#b99a63' } })
+S('sh-in', 'Zestaw podtynkowy', 'okrągły, ze słuchawką', 'bath', 'showerset', [[45, 45, 120]], { kind: 'built' }, { mount: 'wall', elev: 95 })
+S('sh-insq', 'Zestaw podtynkowy', 'kwadratowy, czarny', 'bath', 'showerset', [[45, 45, 120]], { kind: 'built', sq: true }, { mount: 'wall', elev: 95, c: { metal: '#26282a' } })
+S('sh-ceil', 'Deszczownica', 'sufitowa', 'bath', 'showerset', [[30, 30, 25], [40, 40, 25]], { kind: 'ceiling' }, { mount: 'ceiling' })
+S('sh-panel', 'Panel prysznicowy', 'z dyszami', 'bath', 'showerset', [[20, 40, 150]], { kind: 'panel' }, { mount: 'wall', elev: 60 })
+S('sh-rail', 'Drążek prysznicowy', 'ze słuchawką', 'bath', 'showerset', [[12, 16, 75]], { kind: 'rail' }, { mount: 'wall', elev: 115 })
+S('drain-l', 'Odpływ liniowy', 'z rusztem', 'bath', 'drain', [[80, 7, 0.6], [60, 7, 0.6], [100, 7, 0.6]])
+S('drain-lp', 'Odpływ liniowy', 'pełna maskownica', 'bath', 'drain', [[80, 5, 0.6]], { plain: true }, { c: { metal: '#26282a' } })
+S('drain-p', 'Kratka ściekowa', 'punktowa', 'bath', 'drain', [[12, 12, 0.6]])
+S('shower-q', 'Kabina', 'półokrągła', 'bath', 'shower', [[90, 90, 195], [80, 80, 195]], { quad: true })
+S('shower-n', 'Drzwi prysznicowe', 'wnękowe, z brodzikiem', 'bath', 'shower', [[120, 80, 200], [100, 80, 200], [140, 90, 200]], { niche: true })
+S('shower-b', 'Kabina', 'z czarnymi profilami', 'bath', 'shower', [[90, 90, 200], [100, 80, 200]], {}, { c: { metal: '#26282a' } })
+S('walkin-b', 'Prysznic', 'walk-in, czarny', 'bath', 'shower', [[120, 90, 200]], { walkin: true, tray: 0.02 }, { c: { metal: '#26282a' } })
+S('tray', 'Brodzik', 'płaski', 'bath', 'shower', [[120, 80, 3], [90, 90, 3], [100, 80, 3]], { trayOnly: true, tray: 0.03 })
+// ceramika
+S('tub-cl', 'Wanna', 'narożna asymetryczna, lewa', 'bath', 'bathtub', [[150, 100, 57], [160, 100, 57]], { corner: true })
+S('tub-cr', 'Wanna', 'narożna asymetryczna, prawa', 'bath', 'bathtub', [[150, 100, 57], [160, 100, 57]], { corner: true, side: -1 })
+S('basin-sq', 'Umywalka', 'nablatowa prostokątna', 'bath', 'washbasin', [[50, 36, 12], [60, 40, 12]], { slab: true }, { mount: 'surface', elev: 85 })
+S('basin-round', 'Umywalka', 'nablatowa okrągła', 'bath', 'washbasin', [[40, 40, 14]], { bowl: true }, { mount: 'surface', elev: 85, c: { ceramic: '#2b2d30' } })
+S('basin-slab', 'Umywalka', 'wisząca prostokątna', 'bath', 'washbasin', [[80, 46, 12], [60, 46, 12], [120, 46, 12]], { slab: true }, { mount: 'wall', elev: 73 })
+S('basin-mini', 'Umywalka', 'mała, do toalety', 'bath', 'washbasin', [[40, 22, 12]], { slab: true }, { mount: 'wall', elev: 73 })
+S('basin-col', 'Umywalka', 'wolnostojąca kolumna', 'bath', 'washbasin', [[42, 42, 87]], { column: true })
+S('b-top', 'Blat', 'pod umywalkę', 'bath', 'worktop', [[100, 46, 5]], {}, { mount: 'wall', elev: 80 })
+S('wc-sq', 'Toaleta', 'podwieszana, kanciasta', 'bath', 'wc', [[36, 52, 42]], { hung: true, square: true }, { mount: 'wall', elev: 0 })
+S('wc-smart', 'Toaleta', 'myjąca, podwieszana', 'bath', 'wc', [[38, 58, 44]], { hung: true, square: true, smart: true }, { mount: 'wall', elev: 0 })
+S('wc-back', 'Toaleta', 'stojąca przyścienna', 'bath', 'wc', [[36, 56, 42]], { square: true })
+S('urinal', 'Pisuar', 'ścienny', 'bath', 'urinal', [[35, 34, 60]], {}, { mount: 'wall', elev: 55 })
+S('towel-b', 'Grzejnik', 'drabinkowy, czarny', 'bath', 'towelrad', [[50, 8, 120], [40, 8, 160], [60, 8, 80]], {}, { mount: 'wall', elev: 60, c: { metal: '#26282a' } })
+// dodatki łazienkowe
+S('a-paper', 'Uchwyt', 'na papier', 'bath', 'bathacc', [[16, 12, 14]], { kind: 'paper' }, { mount: 'wall', elev: 65 })
+S('a-brush', 'Szczotka', 'do WC', 'bath', 'bathacc', [[10, 10, 38]], { kind: 'brush' })
+S('a-hook', 'Haczyk', 'na ręcznik', 'bath', 'bathacc', [[5, 5, 7]], { kind: 'hook' }, { mount: 'wall', elev: 165 })
+S('a-hooks', 'Listwa', 'z 3 haczykami', 'bath', 'bathacc', [[36, 5, 7]], { kind: 'hook' }, { mount: 'wall', elev: 165 })
+S('a-bar', 'Wieszak', 'na ręcznik', 'bath', 'bathacc', [[60, 8, 5]], { kind: 'bar', towel: true }, { mount: 'wall', elev: 120 })
+S('a-bar2', 'Wieszak', 'podwójny', 'bath', 'bathacc', [[60, 13, 5]], { kind: 'bar', n: 2 }, { mount: 'wall', elev: 120 })
+S('a-ring', 'Wieszak', 'okrągły', 'bath', 'bathacc', [[18, 7, 22]], { kind: 'ring' }, { mount: 'wall', elev: 110 })
+S('a-grab', 'Poręcz', 'dla bezpieczeństwa', 'bath', 'bathacc', [[60, 9, 7]], { kind: 'grab' }, { mount: 'wall', elev: 80 })
+S('a-shelf', 'Półka', 'szklana z relingiem', 'bath', 'bathacc', [[50, 13, 9]], { kind: 'shelf' }, { mount: 'wall', elev: 110 })
+S('a-basket', 'Koszyk', 'pod prysznic', 'bath', 'bathacc', [[25, 12, 7]], { kind: 'basket' }, { mount: 'wall', elev: 110 })
+S('a-soap', 'Dozownik', 'na mydło', 'bath', 'bathacc', [[7, 7, 18]], { kind: 'soap' }, { mount: 'surface', elev: 85 })
+S('a-cup', 'Kubek', 'ze szczoteczkami', 'bath', 'bathacc', [[8, 8, 19]], { kind: 'cup' }, { mount: 'surface', elev: 85 })
+S('a-laundry', 'Kosz', 'na pranie', 'bath', 'bathacc', [[40, 32, 60]], { kind: 'laundry' })
+S('a-bin', 'Kosz', 'na śmieci, z pedałem', 'bath', 'bathacc', [[20, 20, 27]], { kind: 'bin' })
 // światło
 S('l-pendant', 'Lampa wisząca', 'z abażurem', 'light', 'lamp', [[45, 45, 90]], { sh: 0.28 }, { mount: 'ceiling' })
 S('l-dome', 'Lampa wisząca', 'metalowa', 'light', 'lamp', [[35, 35, 100]], { dome: true, sh: 0.22 }, { mount: 'ceiling', c: { shade: '#2f4d44' } })
@@ -228,6 +288,43 @@ S('pillar', 'Słup / komin', 'prostokątny', 'tech', 'block', [[40, 40, 260]])
 S('pillar-r', 'Słup', 'okrągły', 'tech', 'block', [[30, 30, 260]], { round: true })
 S('wallblock', 'Ścianka', 'działowa / zabudowa g-k', 'tech', 'block', [[120, 10, 260]])
 
+S('ac', 'Klimatyzator', 'ścienny', 'tech', 'ac', [[80, 21, 29], [95, 23, 31]], {}, { mount: 'wall', elev: 220 })
+S('k-tall', 'Szafka wysoka', 'spiżarniana', 'kitchen', 'kitchen', [[40, 60, 217], [60, 60, 217]], { noTop: true, layout: 'l*3,l*2', handleMid: true })
+S('k-tallo', 'Słupek', 'na piekarnik i mikrofalę', 'kitchen', 'kitchen', [[60, 60, 217]], { noTop: true, layout: 'l*2,m*1.1,v*1.7,d*1.8', handleMid: true })
+S('k-tallf', 'Lodówka', 'w zabudowie', 'kitchen', 'kitchen', [[60, 60, 217]], { noTop: true, layout: 'l*1.8,l', handleMid: true })
+S('k-filler', 'Blenda', 'maskująca', 'kitchen', 'kitchen', [[5, 60, 90]], { filler: true })
+// instalacje: sym = oznaczenie na rzucie, col = kolor grupy
+const E = '#e09a00', T = '#6b56c9', H2O = '#1f7fc4', KAN = '#7a5a3c', AIR = '#5f7a77', GAS = '#d24a35'
+const N = (id: string, name: string, desc: string, sym: string, col: string, size: [number, number, number], elev: number, p: Params = {}, mount: Mount = 'wall') => S('inst-' + id, name, desc, 'inst', 'inst', [size], { sym, col, ...p }, { mount, elev })
+N('g1', 'Gniazdo', 'pojedyncze', 'G', E, [8, 1.2, 8], 30, { n: 1 })
+N('g2', 'Gniazdo', 'podwójne', 'G2', E, [15.2, 1.2, 8], 30, { n: 2 })
+N('g3', 'Gniazdo', 'potrójne', 'G3', E, [22.4, 1.2, 8], 30, { n: 3 })
+N('gk', 'Gniazdo', 'nad blatem', 'G2', E, [15.2, 1.2, 8], 110, { n: 2 })
+N('gh', 'Gniazdo', 'bryzgoszczelne z klapką', 'GH', E, [8, 2, 8], 110, { n: 1, lid: true })
+N('gusb', 'Gniazdo', 'z USB', 'GU', E, [15.2, 1.2, 8], 60, { n: 2, usb: true })
+N('gf', 'Gniazdo', 'podłogowe', 'GP', E, [14, 14, 0.8], 0, { kind: 'floor' }, 'floor')
+N('g400', 'Przyłącze', 'siłowe 400 V', '3F', E, [10, 3, 10], 40, { kind: 'box' })
+N('l1', 'Łącznik', 'pojedynczy', 'Ł', E, [8, 1.2, 8], 105, { keys: 1 })
+N('l2', 'Łącznik', 'podwójny', 'Ł2', E, [8, 1.2, 8], 105, { keys: 2 })
+N('ls', 'Łącznik', 'schodowy', 'ŁS', E, [8, 1.2, 8], 105, { keys: 1 })
+N('ld', 'Ściemniacz', 'pokrętny', 'ŚC', E, [8, 1.8, 8], 105, { knob: true })
+N('lr', 'Łącznik', 'rolet', 'ŁR', E, [8, 1.2, 8], 105, { keys: 2 })
+N('ws', 'Wypust', 'oświetlenia sufitowego', 'O', E, [10, 10, 2], 0, { kind: 'point' }, 'ceiling')
+N('wk', 'Wypust', 'kinkietu', 'OK', E, [8, 2, 8], 180, { kind: 'box' })
+N('re', 'Rozdzielnica', 'elektryczna', 'RE', E, [36, 10, 45], 150, { kind: 'panel' })
+N('rj', 'Gniazdo', 'internetowe RJ45', 'NET', T, [8, 1.2, 8], 30, { port: true })
+N('tv', 'Gniazdo', 'antenowe TV', 'TV', T, [8, 1.2, 8], 30, { port: true })
+N('vd', 'Wideodomofon', 'panel', 'VD', T, [20, 2, 14], 145, { kind: 'screen' })
+N('cd', 'Czujnik', 'dymu', 'CD', T, [11, 11, 4], 0, { kind: 'point' }, 'ceiling')
+N('t', 'Termostat', 'ścienny', 'T', GAS, [8, 1.8, 8], 140, { knob: true })
+N('gz', 'Przyłącze', 'gazowe z zaworem', 'GZ', GAS, [6, 9, 6], 60, { kind: 'valve', n: 1 })
+N('wcz', 'Przyłącze wody', 'zimna i ciepła', 'W', H2O, [20, 7, 6], 55, { kind: 'valve', n: 2 })
+N('wz', 'Przyłącze wody', 'zimna', 'WZ', H2O, [6, 7, 6], 60, { kind: 'valve', n: 1 })
+N('kan', 'Odpływ', 'kanalizacyjny', 'K', KAN, [6, 6, 6], 45, { kind: 'pipe' })
+N('kan110', 'Odpływ', 'do WC, 110 mm', 'K110', KAN, [12, 8, 12], 18, { kind: 'pipe' })
+N('went', 'Kratka', 'wentylacyjna', 'WK', AIR, [15, 1.5, 15], 235, { kind: 'grille' })
+N('anem', 'Anemostat', 'rekuperacji', 'AN', AIR, [16, 16, 3], 0, { kind: 'point' }, 'ceiling')
+
 export const CATALOG = list
 list = []
 const byId = new Map(CATALOG.map((c) => [c.id, c]))
@@ -250,6 +347,8 @@ export function resolve(ref: string): Resolved {
   }
 }
 
+/** Parametry modelu: katalogowe z nadpisaniami zapisanymi przy meblu. */
+export const itemParams = (it: Pick<Item, 'ref' | 'p'>): Params => ({ ...resolve(it.ref).p, ...it.p })
 export const itemName = (it: Item) => it.name || (() => { const r = resolve(it.ref); return `${r.name} ${r.desc}` })()
 export const canLight = (ref: string) => ['lamp', 'hood', 'mirror'].includes(resolve(ref).gen)
 
@@ -257,8 +356,10 @@ export const canLight = (ref: string) => ['lamp', 'hood', 'mirror'].includes(res
 export const SWATCHES = {
   hard: [WHITE, '#d9d6cc', '#b9b4a8', '#8f9698', '#4c5155', BLACK, '#2f4d44', '#4e6a68', '#3a4a63', '#8a4a3a', 'wood:#dcc097', OAK, 'wood:#a47b52', WALNUT, BLKBRN],
   fabric: ['#e3ddd0', '#cbbfa9', '#a89a86', '#9a9da0', '#5f6468', '#2f3336', '#6f8583', '#2f4d44', '#4a6076', '#3a4a63', '#b8953c', '#b0644a', '#8c4a4f', '#c99a93'],
-  metal: [CHROME, '#a9acaf', '#26282a', '#f1f1ee', '#b99a63', '#a86f4c'],
-  top: [OAK, 'wood:#dcc097', WALNUT, '#f1f0ec', '#c9c5bd', '#8d8f90', '#35383a', '#1d1f21'],
+  metal: [CHROME, '#a9acaf', '#8d8678', '#5b5e61', '#26282a', '#f1f1ee', '#b99a63', '#d0b27a', '#a86f4c'],
+  top: [OAK, 'wood:#dcc097', WALNUT, '#f1f0ec', '#c9c5bd', '#8d8f90', '#35383a', '#1d1f21', 'tex:slab-carrara', 'tex:slab-calacatta', 'tex:slab-conglomerate', 'tex:slab-granite', 'tex:slab-granite-black', 'tex:slab-travertine'],
+  skirt: ['#f7f7f5', '#d9d6cc', '#b9b4a8', '#8f9698', '#3a3f42', '#1d1f21', '#2f4d44', '#3a4a63', 'wood:#dcc097', OAK, 'wood:#a47b52', WALNUT, BLKBRN],
+  ledge: ['#f7f7f5', '#d9d6cc', '#8f9698', '#3a3f42', 'wood:#dcc097', OAK, 'wood:#a47b52', WALNUT, 'tex:slab-carrara', 'tex:slab-calacatta', 'tex:slab-conglomerate', 'tex:slab-granite', 'tex:slab-granite-black', 'tex:slab-travertine'],
 }
 
 export const PAINTS: [string, string][] = [

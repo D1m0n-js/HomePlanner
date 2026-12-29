@@ -3,13 +3,17 @@ import { create } from 'zustand'
 import { resolve, setCustomItems } from '../catalog/items'
 import { forgetTexture, setCustomTextures } from '../catalog/textures'
 import * as g from './geometry'
+import { kitchenItems } from './kitchen'
 import { openingType } from './openings'
 import * as storage from './storage'
-import type { CustomItem, CustomTexture, Item, Library, Opening, Project, Room, RoomType, Vec2 } from './types'
+import type { CustomItem, CustomTexture, Item, Kitchen, Library, Opening, Project, Room, RoomType, VariantData, Vec2 } from './types'
 import { ROOM_TYPES, uid } from './types'
 
-export type Sel = { kind: 'room' | 'wall' | 'opening' | 'item' | 'measure'; id: string } | null
-export type Tool = 'select' | 'measure' | 'rect' | 'poly' | 'attach'
+/** `more` – pozostałe meble przy zaznaczeniu kilku naraz. */
+export type Sel = { kind: 'room' | 'wall' | 'opening' | 'item' | 'measure'; id: string; more?: string[] } | null
+export const selItems = (s: Sel): string[] => (s?.kind === 'item' ? [s.id, ...(s.more ?? [])] : [])
+export const pickItems = (ids: string[]): Sel => (ids.length ? { kind: 'item', id: ids[0], ...(ids.length > 1 ? { more: ids.slice(1) } : {}) } : null)
+export type Tool = 'select' | 'measure' | 'rect' | 'poly' | 'attach' | 'area' | 'scale' | 'plan'
 export type View = '2d' | '3d' | 'walk'
 export type WallMode = 'auto' | 'full' | 'low'
 export type Placing = { kind: 'item'; item: Item } | { kind: 'opening'; type: string } | null
@@ -32,10 +36,15 @@ interface State {
   placing: Placing
   dims: boolean
   snap: boolean
+  checks: boolean
+  /** punkty instalacji widoczne na scenie */
+  inst: boolean
+  /** odcinek wskazany przy skalowaniu podkładu */
+  calib: [Vec2, Vec2] | null
   hour: number
   toast: { text: string; bad?: boolean; n: number } | null
   ready: boolean
-  set: (p: Partial<Pick<State, 'sel' | 'tool' | 'view' | 'wallMode' | 'placing' | 'dims' | 'snap' | 'hour'>>) => void
+  set: (p: Partial<Pick<State, 'sel' | 'tool' | 'view' | 'wallMode' | 'placing' | 'dims' | 'snap' | 'hour' | 'checks' | 'inst' | 'calib'>>) => void
   say: (text: string, bad?: boolean) => void
   /** Zmiana z zapisem w historii cofania. */
   commit: (fn: (p: Project) => void) => void
@@ -55,8 +64,16 @@ interface State {
   splitWall: (wallId: string) => void
   rotateRoom: (id: string, angle: number) => void
   duplicate: () => void
+  rotateItems: (ids: string[], angle: number) => void
+  alignItems: (ids: string[], how: 'x0' | 'x' | 'x1' | 'z0' | 'z' | 'z1' | 'dx' | 'dz') => void
+  calibrate: (real: number) => void
   remove: () => void
   startItem: (ref: string) => void
+  /** Buduje zabudowę od nowa; `group` zastępuje istniejącą. */
+  buildKitchen: (k: Kitchen, group?: string) => void
+  addVariant: (name: string) => void
+  switchVariant: (id: string) => void
+  removeVariant: (id: string) => void
   addCustomItem: (c: CustomItem) => void
   addTexture: (t: CustomTexture) => void
   removeFromLibrary: (id: string) => void
@@ -65,10 +82,12 @@ interface State {
 
 export const emptyProject = (name = 'Nowe mieszkanie'): Project => ({ id: uid(), name, updatedAt: Date.now(), exterior: '#e9e8e4', rooms: [], openings: [], items: [], measures: [] })
 
-const makeRoom = (type: RoomType, name: string, corners: Room['corners'], height = 2.6): Room => {
+export const makeRoom = (type: RoomType, name: string, corners: Room['corners'], height = 2.6): Room => {
   const t = ROOM_TYPES[type]
   return { id: uid(), name, type, corners, height, wallFinish: { color: t.color, tex: t.tiles, texHeight: t.tiles ? 1.2 : undefined }, floor: { tex: t.floor, rot: 0, scale: 1 }, skirting: !t.tiles }
 }
+
+const variantData = (p: Project): VariantData => ({ rooms: p.rooms, openings: p.openings, items: p.items, measures: p.measures, exterior: p.exterior, kitchens: p.kitchens })
 
 const itemsIn = (p: Project, room: Room) => p.items.filter((i) => g.roomAt(p.rooms, i)?.id === room.id)
 const setWall = (p: Project, wallId: string, t: number) => { for (const r of p.rooms) for (const c of r.corners) if (c.wall.id === wallId) c.wall.thickness = t }
@@ -92,7 +111,7 @@ export const useStore = create<State>((set, get) => {
   return {
     project: emptyProject(),
     library: { items: [], textures: [] },
-    past: [], future: [], sel: null, tool: 'select', view: '3d', wallMode: 'auto', placing: null, dims: true, snap: true, hour: 13, toast: null, ready: false,
+    past: [], future: [], sel: null, tool: 'select', view: '3d', wallMode: 'auto', placing: null, dims: true, snap: true, checks: true, inst: true, calib: null, hour: 13, toast: null, ready: false,
     set: (p) => set(p),
     say: (text, bad) => set({ toast: { text, bad, n: Date.now() } }),
     commit: (fn) => {
@@ -104,7 +123,7 @@ export const useStore = create<State>((set, get) => {
     cancelLive: () => { const past = get().past; if (past.length) set({ project: past[past.length - 1], past: past.slice(0, -1) }) },
     undo: () => { const { past, project, future } = get(); if (past.length) set({ project: past[past.length - 1], past: past.slice(0, -1), future: [project, ...future], sel: null, placing: null, ...idle() }) },
     redo: () => { const { past, project, future } = get(); if (future.length) set({ project: future[0], past: [...past, project], future: future.slice(1), sel: null, placing: null, ...idle() }) },
-    open: (project) => set({ project, past: [], future: [], sel: null, placing: null, tool: 'select' }),
+    open: (project) => set({ project, past: [], future: [], sel: null, placing: null, tool: 'select', calib: null }),
 
     addRoom: (r) => {
       const p = get().project
@@ -206,9 +225,14 @@ export const useStore = create<State>((set, get) => {
     }),
     duplicate: () => {
       const { sel, project: p } = get()
-      if (sel?.kind === 'item') {
+      if (sel?.kind === 'item' && sel.more?.length) {
+        const ids = selItems(sel), list = p.items.filter((i) => ids.includes(i.id)), b = g.bounds(list.flatMap(g.itemCorners)), dx = b.x1 - b.x0 + 0.1
+        const groups = new Map<string, string>(), copies = list.map((i) => ({ ...i, id: uid(), x: i.x + dx, ...(i.group ? { group: groups.get(i.group) ?? groups.set(i.group, uid()).get(i.group)! } : {}) }))
+        get().commit((d) => { d.items.push(...copies) })
+        set({ sel: pickItems(copies.map((c) => c.id)) })
+      } else if (sel?.kind === 'item') {
         const it = p.items.find((i) => i.id === sel.id)!, side = g.front(it.rot + Math.PI / 2)
-        const copy = { ...it, id: uid(), x: it.x + side.x * it.w, z: it.z + side.z * it.w }
+        const copy = { ...it, id: uid(), group: undefined, x: it.x + side.x * it.w, z: it.z + side.z * it.w }
         get().commit((d) => { d.items.push(copy) })
         set({ sel: { kind: 'item', id: copy.id } })
       } else if (sel?.kind === 'room') {
@@ -216,19 +240,45 @@ export const useStore = create<State>((set, get) => {
         const map = new Map(r.corners.map((c) => [c.wall.id, uid()]))
         const room: Room = { ...r, id: uid(), name: r.name + ' (kopia)', corners: r.corners.map((c) => ({ x: c.x + dx.x, z: c.z, wall: { ...c.wall, id: map.get(c.wall.id)! } })) }
         get().commit((d) => {
-          d.items.push(...itemsIn(p, r).map((i) => ({ ...i, id: uid(), x: i.x + dx.x })))
+          d.items.push(...itemsIn(p, r).map(({ group: _, ...i }) => ({ ...i, id: uid(), x: i.x + dx.x })))
           d.openings.push(...p.openings.filter((o) => map.has(o.wallId)).map((o) => ({ ...o, id: uid(), wallId: map.get(o.wallId)! })))
           d.rooms.push(room)
         })
         set({ sel: { kind: 'room', id: room.id } })
       }
     },
+    rotateItems: (ids, a) => get().commit((d) => {
+      const list = d.items.filter((i) => ids.includes(i.id)), b = g.bounds(list.flatMap(g.itemCorners)), c = list.length > 1 ? { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 } : list[0]
+      if (!c) return
+      const o = { x: c.x, z: c.z }
+      for (const i of list) { Object.assign(i, g.rotatePt(i, o, a)); i.rot += a }
+    }),
+    alignItems: (ids, how) => get().commit((d) => {
+      const list = d.items.filter((i) => ids.includes(i.id)).map((i) => ({ i, b: g.bounds(g.itemCorners(i)) })), k = how.includes('x') ? 'x' : 'z', lo = (k + '0') as 'x0', hi = (k + '1') as 'x1'
+      if (how[0] === 'd') { // równe odstępy między skrajnymi meblami
+        list.sort((a, b) => a.b[lo] + a.b[hi] - b.b[lo] - b.b[hi])
+        const from = list[0].b[lo], to = Math.max(...list.map((q) => q.b[hi])), gap = (to - from - list.reduce((s, q) => s + q.b[hi] - q.b[lo], 0)) / (list.length - 1)
+        let at = from
+        for (const q of list) { q.i[k] += at - q.b[lo]; at += q.b[hi] - q.b[lo] + gap }
+        return
+      }
+      const min = Math.min(...list.map((q) => q.b[lo])), max = Math.max(...list.map((q) => q.b[hi]))
+      for (const q of list) q.i[k] += how.endsWith('0') ? min - q.b[lo] : how.endsWith('1') ? max - q.b[hi] : (min + max - q.b[lo] - q.b[hi]) / 2
+    }),
+    calibrate: (real) => {
+      const c = get().calib
+      if (!c) return
+      const now = g.dist(c[0], c[1])
+      if (now > 0.01 && real > 0) get().commit((d) => { const u = d.underlay; if (!u) return; const k = real / now; u.w *= k; u.x = c[0].x + (u.x - c[0].x) * k; u.z = c[0].z + (u.z - c[0].z) * k })
+      set({ calib: null, tool: 'select' })
+      get().say('Skala podkładu ustawiona. Teraz obrysuj pomieszczenia po wewnętrznej stronie ścian.')
+    },
     remove: () => {
       const s = get().sel
       if (!s) return
       if (s.kind === 'wall') return get().say('Pojedynczej ściany nie da się usunąć – możesz wstawić w nią przejście albo usunąć całe pomieszczenie.', true)
       get().commit((d) => {
-        if (s.kind === 'item') d.items = d.items.filter((i) => i.id !== s.id)
+        if (s.kind === 'item') { const ids = new Set(selItems(s)); d.items = d.items.filter((i) => !ids.has(i.id)) }
         if (s.kind === 'opening') d.openings = d.openings.filter((i) => i.id !== s.id)
         if (s.kind === 'measure') d.measures = d.measures.filter((i) => i.id !== s.id)
         if (s.kind === 'room') {
@@ -242,6 +292,39 @@ export const useStore = create<State>((set, get) => {
       })
       set({ sel: null })
     },
+    buildKitchen: (k, old) => {
+      const group = old ?? uid(), items = kitchenItems(get().project, k, group)
+      get().commit((d) => { if (old) d.items = d.items.filter((i) => i.group !== old); d.items.push(...items); d.kitchens = { ...d.kitchens, [group]: k } })
+      set({ sel: pickItems(items.map((i) => i.id)), tool: 'select', placing: null })
+    },
+    addVariant: (name) => {
+      get().commit((d) => {
+        if (!d.variants?.length || !d.variant) { const id = uid(); d.variants = [{ id, name: 'Wariant 1' }]; d.variant = id }
+        // bieżący układ zostaje w dotychczasowym wariancie, a praca toczy się dalej na kopii
+        const id = uid()
+        d.variants.find((v) => v.id === d.variant)!.data = variantData(current(d))
+        d.variants.push({ id, name: name || `Wariant ${d.variants.length + 1}` })
+        d.variant = id
+      })
+    },
+    switchVariant: (id) => {
+      if (get().project.variant === id) return
+      get().commit((d) => {
+        const to = d.variants?.find((v) => v.id === id), from = d.variants?.find((v) => v.id === d.variant)
+        if (!to?.data || !from) return
+        const next = current(to).data!
+        from.data = variantData(current(d))
+        Object.assign(d, { ...next, kitchens: next.kitchens })
+        delete to.data
+        d.variant = id
+      })
+      set({ sel: null, placing: null, tool: 'select' })
+    },
+    removeVariant: (id) => get().commit((d) => {
+      if (id === d.variant || !d.variants) return
+      d.variants = d.variants.filter((v) => v.id !== id)
+      if (d.variants.length < 2) { delete d.variants; delete d.variant }
+    }),
     startItem: (ref) => {
       const r = resolve(ref), [w, d, h] = r.sizes[0]
       set({ placing: { kind: 'item', item: { id: 'ghost', ref, x: 1e4, y: r.elev / 100, z: 1e4, rot: 0, w: w / 100, d: d / 100, h: h / 100, ...(r.gen === 'lamp' ? { on: true } : {}) } }, tool: 'select', sel: null, view: get().view === 'walk' ? '3d' : get().view })

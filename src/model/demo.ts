@@ -51,7 +51,7 @@ export function demoProject(): Project {
   put('ikea-metod-wall', 7.62, 0.195); put('ikea-metod-wall', 7.02, 0.195); put('std-hood', 6.42, 0.24); put('ikea-metod-wall1', 5.92, 0.195)
   put('std-kettle', 5.9, 0.3, 0, { y: 0.92 }); put('std-l-spots', 6.9, 1.6, 0, { on: true })
   // przedpokój
-  put('ikea-hemnes-shoe', 7.2, 3.17); put('std-hooks', 6.2, 3.07); put('std-l-ceil', 6.9, 3.7, 0, { on: true })
+  put('ikea-hemnes-shoe', 7.1, 3.17); put('std-hooks', 6.2, 3.07); put('std-l-ceil', 6.9, 3.7, 0, { on: true })
   // łazienka
   put('std-tub', 7.67, 6.525, 180); put('std-b-tapw', 8.42, 6.52, -90); put('std-flush', 6.05, 6.81, 180); put('std-wc-h', 6.05, 6.45, 180)
   put('ikea-tannforsen', 8.275, 5.75, -90, { colors: { front: '#4e6a68', body: '#4e6a68' }, z: 5.6 }); put('ikea-brogrund', 8.42, 5.6, -90, { y: 0.87 }); put('ikea-lindbyn', 8.5, 5.6, -90, { size: 2 })
