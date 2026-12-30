@@ -5,7 +5,9 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import * as g from '../model/geometry'
 import { useStore } from '../model/store'
+import { sunAt } from '../model/sun'
 import type { Vec2 } from '../model/types'
+import { Backdrop, useGround } from './Backdrop'
 import { Interaction } from './Interaction'
 import { Items } from './Items'
 import { Overlay } from './Overlay'
@@ -14,7 +16,7 @@ import { UnderlayPlane } from './UnderlayPlane'
 import { stage } from './stage'
 
 export function Scene() {
-  const view = useStore((s) => s.view)
+  const view = useStore((s) => s.view), ground = useGround()
   return (
     <Canvas shadows={{ type: THREE.PCFShadowMap }} dpr={[1, 2]} frameloop={view === 'walk' ? 'always' : 'demand'} gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping }}>
       <Sky />
@@ -25,9 +27,9 @@ export function Scene() {
       <Overlay />
       {view !== 'walk' && <UnderlayPlane plan={view === '2d'} />}
       {view === 'walk' ? <Walk /> : <Interaction />}
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.03} receiveShadow userData={{ pick: { kind: 'ground', id: '' } }}>
+      <mesh rotation-x={-Math.PI / 2} position-y={ground.y} visible={!ground.hidden} receiveShadow userData={{ pick: { kind: 'ground', id: '' } }}>
         <planeGeometry args={[400, 400]} />
-        {view === '2d' ? <meshBasicMaterial color="#e9edf0" toneMapped={false} /> : <meshStandardMaterial color="#c3cbc9" roughness={1} />}
+        {view === '2d' ? <meshBasicMaterial color="#e9edf0" toneMapped={false} /> : <meshStandardMaterial color={ground.color} roughness={1} />}
       </mesh>
       {view !== 'walk' && <Grid position-y={-0.02} infiniteGrid cellSize={0.5} sectionSize={1} cellThickness={0.5} sectionThickness={0.9} cellColor="#c5ced5" sectionColor="#a9b6c0" fadeDistance={view === '2d' ? 200 : 45} fadeStrength={view === '2d' ? 0 : 2} raycast={() => null} />}
     </Canvas>
@@ -36,21 +38,21 @@ export function Scene() {
 
 /** Pora dnia steruje kolorem nieba, słońcem i światłem rozproszonym. */
 function useDaylight() {
-  const hour = useStore((s) => s.hour), view = useStore((s) => s.view)
+  const hour = useStore((s) => s.hour), north = useStore((s) => s.project.north), view = useStore((s) => s.view)
   return useMemo(() => {
-    if (view === '2d') return { sky: '#e9edf0', sun: 0.9, amb: 1.5, env: 0.35, pos: [3, 30, -4] as const, color: '#ffffff', shadow: false }
-    const a = ((hour - 6) / 12) * Math.PI, el = Math.sin(a), day = THREE.MathUtils.smoothstep(el, -0.1, 0.35), in_ = view === 'walk' ? 2.4 : 1, low = 1 - THREE.MathUtils.smoothstep(el, 0.05, 0.6)
+    if (view === '2d') return { sky: '#e9edf0', sun: 0.9, amb: 1.5, env: 0.35, pos: [3, 30, -4] as const, color: '#ffffff', shadow: false, day: 1, low: 0 }
+    const sun = sunAt(hour, north), el = sun.el, day = THREE.MathUtils.smoothstep(el, -0.1, 0.35), in_ = view === 'walk' ? 2.4 : 1, low = 1 - THREE.MathUtils.smoothstep(el, 0.05, 0.6)
     const sky = new THREE.Color('#141c2b').lerp(new THREE.Color('#d5e2ea'), day)
     if (el > -0.15) sky.lerp(new THREE.Color('#edc39c'), low * day * 0.55)
     return {
       sky: `#${sky.getHexString()}`, sun: 2.1 * day, amb: 0.1 + 0.6 * day * in_, env: 0.07 + 0.25 * day * in_,
-      pos: [Math.cos(a) * 26, Math.max(4, el * 26), 13] as const, color: `#${new THREE.Color('#fff6ea').lerp(new THREE.Color('#ffb377'), low).getHexString()}`, shadow: day > 0.02,
+      pos: [sun.x, sun.y, sun.z] as const, day, low, color: `#${new THREE.Color('#fff6ea').lerp(new THREE.Color('#ffb377'), low).getHexString()}`, shadow: day > 0.02,
     }
-  }, [hour, view])
+  }, [hour, view, north])
 }
 
 function Sky() {
-  const { sky, env } = useDaylight(), { gl, scene, invalidate } = useThree()
+  const { sky, env, day, low } = useDaylight(), view = useStore((s) => s.view), { gl, scene, invalidate } = useThree()
   useEffect(() => {
     const pm = new THREE.PMREMGenerator(gl), rt = pm.fromScene(new RoomEnvironment(), 0.04)
     scene.environment = rt.texture
@@ -58,7 +60,7 @@ function Sky() {
     return () => { scene.environment = null; rt.dispose(); pm.dispose() }
   }, [gl, scene, invalidate])
   useEffect(() => { scene.environmentIntensity = env; invalidate() }, [env, scene, invalidate])
-  return <color attach="background" args={[sky]} />
+  return <><color attach="background" args={[sky]} />{view !== '2d' && <Backdrop day={day} low={low} />}</>
 }
 
 function Light() {

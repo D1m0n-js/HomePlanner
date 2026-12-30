@@ -96,6 +96,21 @@ export function sharedWith(edges: Edge[], e: Edge): Shared[] {
   return out
 }
 
+/** Ściany, które naprawdę należą do dwóch pomieszczeń naraz. Pokój stojący obok, z własną ścianą, nie jest dołączony. */
+export const joinedWith = (edges: Edge[], e: Edge) => sharedWith(edges, e).filter((s) => s.gap <= Math.max(e.t, s.edge.t) + 0.02)
+
+/** Podłoga pod drzwiami i przejściami: pasy łączące pomieszczenia. Przy wspólnej ścianie każde z nich dochodzi do jej środka. */
+export function doorFloors(rooms: Room[], openings: Opening[]): Map<string, Vec2[][]> {
+  const edges = allEdges({ rooms }), out = new Map<string, Vec2[][]>()
+  for (const e of edges) for (const c of cutsOn(openings, edges, e)) {
+    if (c.y0 > 0.02) continue
+    const mid = (c.u0 + c.u1) / 2, shared = sharedWith(edges, e).some((s) => mid >= s.u0 && mid <= s.u1), d = shared ? thicknessAt(edges, e, mid) / 2 : e.t
+    const at = (u: number, k: number) => add(add(e.a, e.dir, u), e.n, k)
+    out.set(e.room.id, [...(out.get(e.room.id) ?? []), [at(c.u0, 0), at(c.u0, d), at(c.u1, d), at(c.u1, 0)]])
+  }
+  return out
+}
+
 /** Faktyczna grubość ściany w punkcie u (przy ścianie wspólnej – odstęp między pomieszczeniami). */
 export function thicknessAt(edges: Edge[], e: Edge, u: number) {
   const s = sharedWith(edges, e).filter((s) => u >= s.u0 - 1e-6 && u <= s.u1 + 1e-6)
@@ -326,19 +341,24 @@ export const clampOffset = (u: number, w: number, len: number) => (w >= len ? le
 /** Zbiór krawędzi połączonych (także pośrednio) wspólną ścianą z `e`. */
 export function sharedCluster(edges: Edge[], e: Edge): Edge[] {
   const seen = new Map([[e.id, e]]), queue = [e]
-  while (queue.length) for (const s of sharedWith(edges, queue.pop()!)) if (!seen.has(s.edge.id)) { seen.set(s.edge.id, s.edge); queue.push(s.edge) }
+  while (queue.length) for (const s of joinedWith(edges, queue.pop()!)) if (!seen.has(s.edge.id)) { seen.set(s.edge.id, s.edge); queue.push(s.edge) }
   return [...seen.values()]
 }
 
 /**
- * Przesuwa wszystko, co leży za ścianą `e`, o `delta` wzdłuż jej normalnej.
+ * Przesuwa pomieszczenia dołączone do ściany `e` (także pośrednio) i leżące za nią o `delta` wzdłuż jej normalnej.
+ * Pomieszczenia stojące osobno zostają na miejscu.
  * `sync` wyrównuje grubości równoległych ścian, które się przy tym rozsunęły (zmiana grubości, nie wymiaru pokoju).
  */
 export function pushBeyond(p: Project, e: Edge, delta: number, sync = true) {
   const n = { ...e.n }, a = { x: e.a.x, z: e.a.z }, side = (q: Vec2) => dot(sub(q, a), n)
-  const moved = new Set(p.rooms.filter((r) => r.id !== e.room.id && r.corners.every((c) => side(c) > 0.001)).map((r) => r.id))
+  const beyond = new Set(p.rooms.filter((r) => r.id !== e.room.id && r.corners.every((c) => side(c) > 0.001)).map((r) => r.id))
+  const edges = allEdges(p), near = sync ? sharedWith : joinedWith, moved = new Set<string>(), queue = [e]
+  while (queue.length) for (const s of near(edges, queue.pop()!)) {
+    const r = s.edge.room
+    if (beyond.has(r.id) && !moved.has(r.id)) { moved.add(r.id); queue.push(...edges.filter((f) => f.room.id === r.id)) }
+  }
   if (!moved.size) return
-  const edges = allEdges(p)
   const pairs: [string, string, number][] = []
   if (sync) for (const f of edges) {
     if (moved.has(f.room.id) || dot(f.n, n) < PAR) continue

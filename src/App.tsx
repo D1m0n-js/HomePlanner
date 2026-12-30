@@ -15,6 +15,7 @@ import { CalibBox, loadUnderlay } from './ui/Extras'
 import { Inspector } from './ui/Inspector'
 import { KitchenDialog } from './ui/KitchenDialog'
 import { CompareDialog, CostDialog, DocsDialog, RenderDialog, ShareDialog } from './ui/Reports'
+import { Compass } from './ui/Surroundings'
 import { watchIssues } from './ui/useIssues'
 
 type Dlg = { k: 'room'; type?: RoomType; wallId?: string } | { k: 'texture'; use: (id: string) => void } | { k: 'kitchen'; group?: string; wallId?: string } | { k: 'custom' | 'projects' | 'cost' | 'docs' | 'share' | 'compare' | 'render' } | null
@@ -106,6 +107,7 @@ export function App() {
           <button className="ic" title="Dokładny obraz z miękkimi cieniami" aria-label="Dokładny obraz" disabled={!s.project.rooms.length} onClick={() => setDlg({ k: 'render' })}><Icon n="render" /></button>
         </div>
         <CalibBox />
+        {s.view === '2d' && s.project.rooms.length > 0 && <div className="northmark" title="Strony świata ustawisz w panelu projektu: Otoczenie i strony świata"><Compass north={s.project.north ?? 0} size={64} /></div>}
         {hint && <p className="status" role="status">{hint}</p>}
         {!s.project.rooms.length && s.tool === 'select' && !s.calib && !s.project.underlay && s.view !== 'walk' && <div className="empty"><h2>Zacznij od pierwszego pomieszczenia</h2><p>Podaj wymiary albo narysuj je na planie. Kolejne dobudujesz do jego ścian.</p><div className="row2"><button className="btn primary" onClick={() => setDlg({ k: 'room', type: 'living' })}>Podaj wymiary</button><button className="btn" onClick={() => tool('rect')}>Narysuj</button></div><label className="btn wide filebtn"><Icon n="image" />Wczytaj plan mieszkania jako podkład<input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void loadUnderlay(f) }} /></label></div>}
         <div className="viewbar">

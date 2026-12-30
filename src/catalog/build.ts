@@ -143,7 +143,7 @@ type Gen = { label: string; slots: Slots; build: (b: B, w: number, d: number, h:
 
 function frontPanel(b: B, k: string, x: number, y: number, w: number, h: number, z: number, p: Params) {
   const g = 0.0018, fw = w - 2 * g, fh = h - 2 * g, t = 0.018, zc = z + t / 2, yb = y + g
-  const drawer = k === 'd', handle = p.handle ?? 'bar'
+  const drawer = k === 'd' || k === 'u', handle = p.handle ?? 'bar' // u: klapa uchylna, uchwyt u dołu
   if (k === 'v' || k === 'm') { // piekarnik, mikrofala
     b.box('black', fw, fh, t, x, yb, zc, 0.003)
     b.box('steel', fw, Math.min(0.09, fh * 0.2), 0.002, x, yb + fh - Math.min(0.09, fh * 0.2), z + t)
@@ -166,7 +166,7 @@ function frontPanel(b: B, k: string, x: number, y: number, w: number, h: number,
   const left = k === 'l' || (k === 'g' && p.gl) // drzwi z zawiasem po lewej mają uchwyt po prawej
   const hx = drawer ? x : x + (left ? 1 : -1) * (fw / 2 - 0.04)
   const L = Math.min(0.16, (drawer ? fw : fh) * 0.4)
-  const hy = drawer ? yb + fh * (fh > 0.3 ? 0.85 : 0.55) : p.handleLow ? yb + 0.05 + L / 2 : p.handleMid ? Math.min(yb + fh - 0.1, 1.05) : yb + fh - 0.06 - L / 2
+  const hy = k === 'u' ? yb + 0.05 : drawer ? yb + fh * (fh > 0.3 ? 0.85 : 0.55) : p.handleLow ? yb + 0.05 + L / 2 : p.handleMid ? Math.min(yb + fh - 0.1, 1.05) : yb + fh - 0.06 - L / 2
   if (handle === 'knob') for (const o of drawer && fw > 0.6 ? [-fw * 0.28, fw * 0.28] : [0]) { b.cyl('handle', 0.007, 0.02, hx + o, hy - 0.01, z + t + 0.008, 0.007, [Math.PI / 2, 0, 0]); b.ball('handle', 0.016, hx + o, hy, z + t + 0.024) }
   else if (drawer) { b.rod('handle', [hx - L / 2, hy, z + t + 0.028], [hx + L / 2, hy, z + t + 0.028], 0.005); for (const s of [-1, 1]) b.box('handle', 0.008, 0.008, 0.028, hx + s * L * 0.42, hy - 0.004, z + t + 0.014) }
   else { b.rod('handle', [hx, hy - L / 2, z + t + 0.028], [hx, hy + L / 2, z + t + 0.028], 0.005); for (const s of [-1, 1]) b.box('handle', 0.008, 0.008, 0.028, hx, hy + s * L * 0.42 - 0.004, z + t + 0.014) }
@@ -174,10 +174,12 @@ function frontPanel(b: B, k: string, x: number, y: number, w: number, h: number,
 
 /**
  * Uniwersalny korpus. `layout`: kolumny rozdzielone „|”, a w kolumnie rzędy od góry „,”.
- * Symbole: d szuflada, l/r drzwi, D para drzwi, g witryna, z drzwi lustrzane, o półka otwarta, v piekarnik, m mikrofala, s wnęka.
+ * Symbole: d szuflada, u klapa, l/r drzwi, D para drzwi, g witryna, z drzwi lustrzane, o półka otwarta, v piekarnik, m mikrofala, s wnęka.
  * Po gwiazdce waga wysokości (rząd) lub – na początku kolumny z „=” – szerokości.
  */
 function carcass(b: B, w: number, d: number, y0: number, h: number, p: Params, x0 = 0, z0 = 0) {
+  // strona zawiasów wybrana przez użytkownika dotyczy wszystkich pojedynczych drzwi
+  if (p.hinge && p.layout) p = { ...p, layout: String(p.layout).replace(/[lr]/g, p.hinge), ...(/g/.test(p.layout) ? { gl: p.hinge === 'l' } : {}) }
   const t = p.t ?? 0.018, ft = 0.018, D = d - ft, zc = z0 - ft / 2, zf = z0 + d / 2 - ft
   for (const s of [-1, 1]) b.box('body', t, h, D, x0 + s * (w / 2 - t / 2), y0, zc)
   b.box('body', w - 2 * t, t, D, x0, y0, zc); if (!p.openTop) b.box('body', w - 2 * t, t, D, x0, y0 + h - t, zc)
@@ -495,6 +497,12 @@ export const GENS: Record<string, Gen> = {
       }
     },
   },
+  splash: { label: 'Panel ścienny', slots: { top: ['Panel', '#f1f0ec', 'matte'] }, build(b, w, d, h, p) {
+    // wzór biegnie zawsze poziomo i jest ciągły między sąsiednimi odcinkami; u – położenie środka wzdłuż ściany
+    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), P = g.attributes.position, uv = g.attributes.uv as THREE.BufferAttribute
+    for (let i = 0; i < P.count; i++) uv.setXY(i, (P.getX(i) + (p.u ?? 0)) / 1.6, (P.getY(i) + h / 2) / 0.8)
+    b.add('top', g, new THREE.Matrix4().makeTranslation(0, h / 2, 0))
+  } },
   worktop: { label: 'Blat', slots: { top: ['Blat', OAK, 'matte'] }, build(b, w, d, h, p) {
     // cuts: wycięcia pod zlew i płytę, x liczone od środka blatu
     const cuts = (p.cuts ?? []) as { x: number; k: string; w: number }[], sinks = cuts.filter((c) => c.k === 'sink')
@@ -523,7 +531,7 @@ export const GENS: Record<string, Gen> = {
     build(b, w, d, h, p) {
       b.box('dark', w - 0.02, 0.04, d - 0.08, 0, 0, -0.02); b.box('front', w, h - 0.04, d - 0.07, 0, 0.04, -0.035, 0.006)
       const door = (x: number, y: number, dw: number, dh: number, side: number) => { b.box('front', dw - 0.006, dh - 0.006, 0.062, x, y + 0.003, d / 2 - 0.034, 0.01); b.rod('steel', [x + side * (dw / 2 - 0.045), y + dh * 0.25, d / 2 + 0.02], [x + side * (dw / 2 - 0.045), y + dh * 0.75, d / 2 + 0.02], 0.008) }
-      if (p.double) { door(-w / 4, 0.04, w / 2, h - 0.04, 1); door(w / 4, 0.04, w / 2, h - 0.04, -1) } else { const f = h > 1.2 ? 0.36 : 0; if (f) door(0, 0.04, w, (h - 0.04) * f, -1); door(0, 0.04 + (h - 0.04) * f, w, (h - 0.04) * (1 - f), -1) }
+      if (p.double) { door(-w / 4, 0.04, w / 2, h - 0.04, 1); door(w / 4, 0.04, w / 2, h - 0.04, -1) } else { const f = h > 1.2 ? 0.36 : 0, side = p.hinge === 'l' ? 1 : -1; if (f) door(0, 0.04, w, (h - 0.04) * f, side); door(0, 0.04 + (h - 0.04) * f, w, (h - 0.04) * (1 - f), side) }
     },
   },
   cooker: {

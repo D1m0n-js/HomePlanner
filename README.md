@@ -14,7 +14,7 @@ npm run preview  # podgląd zbudowanej wersji
 
 Projekty oraz własne meble i tekstury zapisują się same w IndexedDB tej przeglądarki. „Eksportuj” tworzy jeden plik `.rzut.json` z projektem i użytymi w nim własnymi modelami i teksturami; „Importuj” otwiera go na innym komputerze.
 
-„Link” zapisuje cały projekt w adresie strony, po znaku `#`, więc jego treść nie trafia na serwer. Podkład, własne tekstury i wczytane modele są domyślnie pomijane, żeby link był krótki.
+„Link” zapisuje cały projekt w adresie strony, po znaku `#`, więc jego treść nie trafia na serwer. Podkład, zdjęcie za oknem, własne tekstury i wczytane modele są domyślnie pomijane, żeby link był krótki.
 
 ## Zgodność plików
 

@@ -67,10 +67,12 @@ const safeItem = (i: any) => {
 
 /** Pola dodane po 1.0.0. Uszkodzone pomijamy zamiast odrzucać cały projekt. */
 function extras(p: any): Partial<Project> {
-  const u = p.underlay, c = p.cost, variants = (Array.isArray(p.variants) ? p.variants : []).filter((v: any) => typeof v?.id === 'string' && (v.id === p.variant || validContent(v.data)))
+  const u = p.underlay, o = p.outside, c = p.cost, variants = (Array.isArray(p.variants) ? p.variants : []).filter((v: any) => typeof v?.id === 'string' && (v.id === p.variant || validContent(v.data)))
   const hasActive = variants.some((v: any) => v.id === p.variant)
   return {
     underlay: u && isData(u.data) && [u.x, u.z, u.w, u.ratio, u.rot, u.opacity].every(isNum) ? u : undefined,
+    outside: o && typeof o.bg === 'string' && [o.rot, o.level].every(isNum) && (o.image === undefined || isData(o.image)) ? o : undefined,
+    north: isNum(p.north) ? p.north : undefined,
     cost: c && [c.waste, c.coats, c.cover].every(isNum) && c.cover > 0 && c.prices && Object.values(c.prices).every(isNum) ? c : undefined,
     kitchens: p.kitchens && typeof p.kitchens === 'object' ? p.kitchens : undefined,
     variants: hasActive ? variants.map((v: any) => ({ id: v.id, name: String(v.name ?? 'Wariant'), ...(v.id === p.variant ? {} : { data: { ...v.data, measures: Array.isArray(v.data.measures) ? v.data.measures : [], exterior: v.data.exterior ?? '#e9e8e4' } }) })) : undefined,

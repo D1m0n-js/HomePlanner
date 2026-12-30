@@ -40,6 +40,7 @@ export function PlanSvg({ p, dims = true, inst = false, names = false, furniture
       })}
       {p.rooms.map((r) => { const q = g.centroid(r.corners), c = { x: q.x, z: q.z + (inst && p.items.some((i) => Math.hypot(i.x - q.x, i.z - q.z) < 0.4 && resolve(i.ref).gen === 'inst') ? 0.42 : 0) }; return <g key={r.id} textAnchor="middle" fill="#17212b" stroke="#fff" strokeWidth="0.05" paintOrder="stroke"><text x={c.x} y={c.z - 0.03} fontSize="0.17" fontWeight="600">{r.name}</text><text x={c.x} y={c.z + 0.16} fontSize="0.14">{m2(g.area(r.corners))}</text></g> })}
       {dims && <Overall b={outer(p, edges)} />}
+      {dims && 'id' in p && <g transform={`translate(${b.x1 + m - 0.42} ${b.z0 - m + 0.42}) rotate(${p.north ?? 0})`}><path d="M0 -0.3 0.1 0.12 0 0.05 -0.1 0.12z" fill="#17212b" /><text y="0.29" fontSize="0.15" fontWeight="600" textAnchor="middle" transform={`rotate(${-(p.north ?? 0)} 0 0.24)`} fill="#17212b">Pn</text></g>}
       {inst && p.items.map((i) => { const r = resolve(i.ref); if (r.gen !== 'inst') return null; const f = g.front(i.rot), k = r.mount === 'wall' ? 0.16 : 0; return <g key={i.id} transform={`translate(${i.x + f.x * k} ${i.z + f.z * k})`}><circle r="0.115" fill="#fff" stroke={r.p.col} strokeWidth="0.02" /><text fontSize={r.p.sym.length > 2 ? 0.075 : 0.11} fontWeight="600" textAnchor="middle" dominantBaseline="central" fill="#17212b">{r.p.sym}</text></g> })}
     </svg>
   )

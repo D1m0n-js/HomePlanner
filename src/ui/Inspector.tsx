@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { canLight, itemName, PAINTS, resolve, SWATCHES } from '../catalog/items'
+import { canLight, hingeOf, itemName, PAINTS, resolve, SWATCHES } from '../catalog/items'
 import { SURFACES, surfaceThumb } from '../catalog/textures'
 import * as g from '../model/geometry'
 import { useIssues } from './useIssues'
 import { hasLedge, ledgeOf, openingType, OPENING_TYPES } from '../model/openings'
 import { hasSkirt, SKIRT_PROFILES, skirtOf } from '../model/skirting'
-import { selItems, useStore } from '../model/store'
+import { editRoomFinish, selItems, useStore } from '../model/store'
 import { ROOM_TYPES, type Finish, type Item, type Ledge, type Opening, type Project, type Room, type RoomType, type Skirt } from '../model/types'
 import { clearDraft, cm, len3, m2 } from '../scene/stage'
 import { GroupSection, instPlace, IssuesSection, MultiPanel, UnderlaySection, VariantsSection } from './Extras'
+import { FacingHint, SurroundingsSection } from './Surroundings'
 import { Icon, Num, Section, Seg, soft, Swatches, swatchStyle, Text } from './bits'
 
 const paintNames = Object.fromEntries(PAINTS.map(([n, c]) => [c, n])), paintList = PAINTS.map(([, c]) => c)
@@ -49,6 +50,7 @@ function ProjectPanel({ p, onNewRoom, onCompare }: { p: Project; onNewRoom: () =
       </Section>
       {p.items.length > 0 && <IssuesSection />}
       <UnderlaySection p={p} />
+      <SurroundingsSection p={p} />
       <VariantsSection p={p} onCompare={onCompare} />
       <Section title="Kolor ścian na zewnątrz" open={false}><Swatches value={p.exterior} options={['#e9e8e4', '#ffffff', '#d8c9b0', '#a3a7a8', '#4a4e52', '#8f4a37']} onPick={(c) => soft('ext', (d) => { d.exterior = c })} /></Section>
       {p.measures.length > 0 && <Section title={`Pomiary (${p.measures.length})`}><button className="btn wide" onClick={() => commit((d) => { d.measures = [] })}><Icon n="trash" />Usuń wszystkie pomiary</button></Section>}
@@ -113,7 +115,7 @@ function RoomPanel({ room, p, onTexture }: { room: Room; p: Project; onTexture: 
           {rect && <Num label="Długość" value={edges[1].len} min={50} max={5000} onChange={(v) => setWallLength(edges[1].id, v)} />}
           <Num label={rect ? 'Wysokość' : 'Wysokość ścian'} value={room.height} min={180} max={800} onChange={(v) => edit('h', (r) => { r.height = v })} />
         </div>
-        <p className="hint small">Obwód {cm(g.perimeter(room.corners))}. Wysokość dotyczy wszystkich ścian; pojedynczą obniżysz po kliknięciu jej litery poniżej. Zmiana wymiaru odsuwa sąsiednie pomieszczenia, a przeciągnięcie ściany w rzucie 2D przesuwa granicę między nimi.</p>
+        <p className="hint small">Obwód {cm(g.perimeter(room.corners))}. Wysokość dotyczy wszystkich ścian; pojedynczą obniżysz po kliknięciu jej litery poniżej. Zmiana wymiaru odsuwa dołączone pomieszczenia (te ze wspólną ścianą), pozostałych nie rusza, a przeciągnięcie ściany w rzucie 2D przesuwa granicę między nimi.</p>
       </Section>
       <Section title="Położenie">
         <button className="btn wide" aria-pressed={tool === 'attach'} onClick={() => { clearDraft(); set({ tool: tool === 'attach' ? 'select' : 'attach' }) }}><Icon n="attach" />{tool === 'attach' ? 'Kliknij ścianę innego pomieszczenia…' : 'Dosuń do wybranej ściany'}</button>
@@ -141,8 +143,9 @@ function RoomPanel({ room, p, onTexture }: { room: Room; p: Project; onTexture: 
         </div>
       </Section>
       <Section title="Wykończenie ścian">
-        <FinishEditor k={room.id} f={room.wallFinish} height={room.height} onTexture={onTexture} onChange={(fn, k) => soft(k, (d) => fn(d.rooms.find((r) => r.id === room.id)!.wallFinish))} />
-        {room.corners.some((c) => c.wall.finish) && <button className="btn wide" onClick={() => commit((d) => { for (const c of d.rooms.find((r) => r.id === room.id)!.corners) delete c.wall.finish })}>Zastosuj do wszystkich ścian</button>}
+        <FinishEditor k={room.id} f={room.wallFinish} height={room.height} onTexture={onTexture} onChange={(fn, k) => soft(k, (d) => editRoomFinish(d.rooms.find((r) => r.id === room.id)!, fn))} />
+        {room.corners.some((c) => c.wall.finish) && <p className="hint small">Zmiana koloru lub płytek obejmuje też ściany pomalowane osobno. Pojedynczą ścianę zmienisz po jej kliknięciu.</p>}
+        {room.corners.some((c) => c.wall.finish) && <button className="btn wide" onClick={() => commit((d) => { for (const c of d.rooms.find((r) => r.id === room.id)!.corners) delete c.wall.finish })}>Ujednolić wszystkie ściany</button>}
       </Section>
       <SkirtSection room={room} p={p} edit={edit} onTexture={onTexture} />
     </>
@@ -218,6 +221,7 @@ function OpeningPanel({ o, p }: { o: Opening; p: Project }) {
           <Num label="Od lewego narożnika" value={o.offset - o.w / 2} max={(e.len - o.w) * 100} onChange={(v) => edit('o', (x) => { x.offset = g.clampOffset(v + x.w / 2, x.w, e.len) })} />
         </div>
         <p className="hint small">Przeciągnij, aby przesunąć wzdłuż ściany lub przenieść do innej.</p>
+        {t.kind !== 'pass' && <FacingHint o={o} p={p} />}
       </Section>
       {t.kind === 'window' && o.sill > 0.05 && <LedgeSection o={o} p={p} edit={edit} />}
       {t.kind !== 'pass' && (
@@ -280,6 +284,7 @@ function ItemPanel({ it, p, onKitchen }: { it: Item; p: Project; onKitchen: (gro
         {r.gen === 'inst' && (() => { const at = instPlace(p, it.id); return <dl className="facts">{at.wall && <><dt>{wallName(at.wall.i)}, od lewego rogu</dt><dd>{cm(at.left)}</dd></>}{r.mount === 'wall' && <><dt>Środek nad podłogą</dt><dd>{cm(at.h)}</dd></>}</dl> })()}
         {near.length > 0 && r.gen !== 'inst' && <dl className="facts">{near.map((n, i) => { const a = Math.round((Math.atan2(n.to.x - n.from.x, n.to.z - n.from.z) - it.rot) / (Math.PI / 2)), l = ['Od przodu', 'Z prawej', 'Od tyłu', 'Z lewej'][((a % 4) + 4) % 4]; return [<dt key={i + 'a'}>{l}</dt>, <dd key={i + 'b'}>{cm(n.d)}</dd>] })}</dl>}
       </Section>
+      {hingeOf(it) && <Section title={r.gen === 'fridge' || /lodówka/i.test(r.name + r.desc) ? 'Otwieranie lodówki' : 'Otwieranie drzwi'}><Seg label="Strona zawiasów" value={hingeOf(it)!} onChange={(v) => edit('hg' + v, (i) => { i.p = { ...i.p, hinge: v } })} options={[['l', 'Zawiasy z lewej'], ['r', 'Zawiasy z prawej']]} /></Section>}
       {canLight(it.ref) && <Section title="Światło"><label className="check"><input type="checkbox" checked={!!it.on} onChange={(e) => edit('on' + e.target.checked, (i) => { i.on = e.target.checked })} />Włączone</label></Section>}
       {!r.custom?.model && (
         <Section title="Kolory i materiały">

@@ -120,9 +120,9 @@ export function buildWalls(rooms: Room[], openings: Opening[], maxH: number, pla
   })
 }
 
-export function floorGeo(room: Room) {
+export function floorGeo(room: Room, doors: Vec2[][] = []) {
   const t = new Tris(), uv = uvFor(room.floor.tex, room.floor.rot, room.floor.scale)
-  t.cap(room.corners, 0, true, (v) => uv(v.x, v.z))
+  for (const poly of [room.corners, ...doors]) t.cap(poly, 0, true, (v) => uv(v.x, v.z))
   return t.build()
 }
 export function ceilingGeo(room: Room) {

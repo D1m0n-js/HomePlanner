@@ -29,6 +29,7 @@ export async function encodeProject(p: Project, lib: Library, media: boolean): P
   if (!media) {
     const json = JSON.stringify(p), used = (id: string) => json.includes(`"${id}"`) || json.includes(`tex:${id}`)
     if (p.underlay) { q = { ...p, underlay: undefined }; dropped.push('podkład z planu') }
+    if (q.outside?.image) { q = { ...q, outside: { ...q.outside, bg: 'none', image: undefined } }; dropped.push('zdjęcie za oknem') }
     if (lib.textures.some((t) => used(t.id))) dropped.push('własne tekstury')
     if (lib.items.some((i) => i.model && used(i.id))) dropped.push('wczytane modele 3D')
     l = { textures: [], items: lib.items.filter((i) => !i.model) }

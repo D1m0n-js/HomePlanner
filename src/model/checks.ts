@@ -9,7 +9,7 @@ import type { Item, Opening, Project, Room, Vec2 } from './types'
 export interface Issue { id: string; bad: boolean; text: string; items: string[]; opening?: string; room?: string; at: Vec2 }
 
 /** Elementy, które mogą zajmować to samo miejsce co inne. */
-const LOOSE = new Set(['rug', 'curtain', 'blind', 'picture', 'inst', 'drain', 'faucet', 'showerset', 'bathacc'])
+const LOOSE = new Set(['rug', 'curtain', 'blind', 'picture', 'inst', 'drain', 'faucet', 'showerset', 'bathacc', 'splash'])
 const SEATS = new Set(['chair', 'shell', 'officechair', 'pouf'])
 const TABLES = new Set(['table', 'desk', 'island', 'worktop'])
 const HOLDERS = new Set(['shelf', 'cabinet', 'wallshelf', 'hooks', 'clothesrail'])

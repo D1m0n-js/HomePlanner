@@ -104,9 +104,17 @@ export interface Measure { id: string; a: P3; b: P3 }
 /** Obraz planu pod rzutem 2D. x, z – środek, w – szerokość w metrach. */
 export interface Underlay { data: string; ratio: number; x: number; z: number; w: number; rot: number; opacity: number; visible: boolean; locked: boolean }
 
+/** Widok za oknem. `image` – zdjęcie użytkownika osadzone w projekcie, `level` – piętro, `rot` – obrót tła w stopniach. */
+export interface Outside { bg: 'none' | 'city' | 'estate' | 'forest' | 'mountains' | 'sea' | 'photo'; image?: string; full?: boolean; rot: number; level: number }
+
 /** Moduł ciągu kuchennego; szerokość w metrach. */
-export type KitchenKind = 'draw' | 'door' | 'sink' | 'dish' | 'hob' | 'washer' | 'fridge' | 'oven' | 'pantry' | 'filler'
-export interface KitchenMod { t: KitchenKind; w: number }
+export type KitchenKind = 'draw' | 'door' | 'open' | 'cargo' | 'sink' | 'dish' | 'hob' | 'washer' | 'fridge' | 'freefridge' | 'oven' | 'pantry' | 'filler' | 'gap'
+/** `hinge` – po której stronie są zawiasy; brak = z lewej */
+export interface KitchenMod { t: KitchenKind; w: number; hinge?: 'l' | 'r' }
+export type UpperKind = 'door' | 'glass' | 'lift' | 'open' | 'micro' | 'hood' | 'hoodflat' | 'gap'
+export interface KitchenUpper { t: UpperKind; w: number; hinge?: 'l' | 'r' }
+export type KitchenArm = 'main' | 'left' | 'right'
+export type KitchenRow = Partial<Record<KitchenArm, KitchenUpper[]>>
 export interface Kitchen {
   wallId: string
   /** odsunięcie początku ciągu od lewego narożnika ściany */
@@ -123,6 +131,20 @@ export interface Kitchen {
   top: string
   metal: string
   handle: 'bar' | 'knob' | 'groove' | 'none'
+  /* Pola dodane po 1.0.1. */
+  /** wysokość spodu szafek wiszących */
+  upperY?: number
+  /** drugi rząd szafek wiszących, nad pierwszym i nad słupkami */
+  second?: boolean
+  secondH?: number
+  /** rzędy ułożone ręcznie; brak = układ wynika z szafek dolnych */
+  up?: KitchenRow
+  up2?: KitchenRow
+  /** osobny kolor frontów wiszących */
+  frontUp?: string
+  style?: 'flat' | 'shaker'
+  /** panel ścienny między blatem a szafkami */
+  splash?: string
 }
 
 export interface CostSettings { prices: Record<string, number>; waste: number; coats: number; cover: number }
@@ -143,6 +165,9 @@ export interface Project {
   measures: Measure[]
   /* Pola dodane po 1.0.0 są opcjonalne, żeby starsze projekty wczytywały się bez zmian. */
   underlay?: Underlay
+  outside?: Outside
+  /** północ w stopniach od góry rzutu, zgodnie z ruchem wskazówek zegara */
+  north?: number
   kitchens?: Record<string, Kitchen>
   cost?: CostSettings
   variants?: Variant[]

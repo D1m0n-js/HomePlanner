@@ -1,18 +1,19 @@
 import old from './fixtures/projekt-1.0.0.rzut.json?raw'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { CATALOG, resolve, setCustomItems } from '../catalog/items'
+import { CATALOG, hingeOf, resolve, setCustomItems } from '../catalog/items'
 import { surfaceById } from '../catalog/textures'
 import { findIssues } from './checks'
 import { materials, shopping } from './cost'
 import { demoProject } from './demo'
 import * as g from './geometry'
-import { arms, autoLayout, defaultKitchen, kitchenItems, kitchenWarnings, runs, stretch, sumW } from './kitchen'
+import { compass, facing, sunAt } from './sun'
+import { arms, autoLayout, autoRow, defaultKitchen, dropUpper, kitchenItems, kitchenWarnings, resizeUpper, runs, stretch, sumW } from './kitchen'
 import { hasLedge, ledgeOf, OPENING_TYPES, openingType } from './openings'
 import { buildWalls } from '../scene/geo'
 import { SKIRT_PROFILES, skirtOf } from './skirting'
 import { decodeProject, encodeProject } from './share'
 import { deserialize, serialize } from './storage'
-import { emptyProject, makeRoom, pickItems, useStore } from './store'
+import { editRoomFinish, emptyProject, makeRoom, pickItems, useStore } from './store'
 import type { Item, Project } from './types'
 
 const lib = { items: [], textures: [] }
@@ -142,6 +143,70 @@ describe('kreator kuchni', () => {
     const tops = kitchenItems(p, k, 'g').filter((i) => i.ref === 'std-k-top')
     expect(tops.map((t) => Math.round(t.w * 100))).toEqual([120, 60])
     expect(tops[0].p!.cuts[0].x).toBeCloseTo(0.3)
+  })
+})
+
+describe('szafki wiszące', () => {
+  const base = () => { const p = oneRoom(5, 3), k = { ...defaultKitchen(g.roomEdges(p.rooms[0])[0].id), main: (['fridge', 'draw', 'sink', 'hob', 'draw'] as const).map((t) => ({ t, w: 0.6 })) }; return { p, k } }
+  const of = (p: Project, k: Parameters<typeof kitchenItems>[1], ref: string) => kitchenItems(p, k, 'g').filter((i) => i.ref === ref)
+  it('układ automatyczny: przerwa przy lodówce, okap nad płytą', () => {
+    const { p, k } = base()
+    expect(autoRow(p, k, 'main', 1).map((m) => m.t)).toEqual(['gap', 'door', 'door', 'hood', 'door'])
+    expect(of(p, k, 'std-k-wall').map((i) => i.x.toFixed(2))).toEqual(['0.90', '1.50', '2.70'])
+  })
+  it('drugi rząd wisi nad pierwszym i nad lodówką, bez kolizji i pod sufitem', () => {
+    const { p, k } = base(), q = { ...k, second: true }, all = of(p, q, 'std-k-wall'), top = all.filter((i) => i.y > 2)
+    expect(top.map((i) => [+i.x.toFixed(2), i.d])).toEqual([[0.3, 0.6], [0.9, 0.35], [1.5, 0.35], [2.7, 0.35]])
+    for (const i of top) { expect(i.y).toBeCloseTo(2.17); expect(i.y + i.h).toBeLessThan(2.6) }
+    expect(kitchenWarnings(p, q)).toEqual([])
+    p.items = kitchenItems(p, q, 'g').map((i) => ({ ...i, group: undefined }))
+    expect(findIssues(p).filter((i) => i.bad && !p.items.some((x) => i.items.includes(x.id) && ['std-k-top', 'std-k-tap'].includes(x.ref))).map((i) => i.text)).toEqual([])
+  })
+  it('ostrzega o braku miejsca pod sufitem i o wejściu w słupek', () => {
+    const { p, k } = base()
+    expect(kitchenWarnings(p, { ...k, second: true, upperH: 1.1 }).join()).toContain('pod sufitem')
+    expect(kitchenWarnings(p, { ...k, up: { main: [{ t: 'door', w: 0.6 }] } }).join()).toContain('wysoką')
+  })
+  it('zmiana szerokości i usunięcie nie ruszają pozostałych szafek', () => {
+    const list = [{ t: 'door' as const, w: 0.6 }, { t: 'gap' as const, w: 0.5 }, { t: 'glass' as const, w: 0.4 }]
+    expect(sumW(resizeUpper(list, 0, 0.8).slice(0, 2))).toBeCloseTo(1.1)
+    expect(dropUpper(list, 0)).toEqual([{ t: 'gap', w: 1.1 }, { t: 'glass', w: 0.4 }])
+  })
+  it('strona zawiasów trafia do lodówki i szafek', () => {
+    const { p, k } = base()
+    expect(hingeOf(of(p, k, 'std-k-tallf')[0])).toBe('l')
+    k.main[0] = { ...k.main[0], hinge: 'r' } as never
+    expect(hingeOf(of(p, k, 'std-k-tallf')[0])).toBe('r')
+    expect(hingeOf({ ref: 'std-fridge' })).toBe('r'); expect(hingeOf({ ref: 'std-fridge2' })).toBeNull(); expect(hingeOf({ ref: 'std-k-draw' })).toBeNull()
+  })
+  it('panel nad blatem omija okno', () => {
+    const { p, k } = base()
+    p.openings = [{ id: 'o', wallId: k.wallId, type: 'win-1', offset: 1.5, w: 0.6, h: 1, sill: 1.1, color: '#fff', hinge: 'l', swing: 'in', open: 0 }]
+    const s = of(p, { ...k, splash: '#ffffff' }, 'std-k-splash')
+    expect(s.map((i) => +i.h.toFixed(2))).toEqual([0.55, 0.2, 0.7, 0.55])
+  })
+})
+
+describe('malowanie pomieszczenia', () => {
+  it('obejmuje ścianę pomalowaną wcześniej osobno', () => {
+    const r = makeRoom('living', 'Salon', g.rectCorners(0, 0, 4, 3, 0.12))
+    r.corners[1].wall.finish = { ...r.wallFinish, color: '#ff0000' }
+    r.corners[2].wall.finish = { ...r.wallFinish, color: '#00ff00', tex: 'metro-white' }
+    editRoomFinish(r, (f) => { f.color = '#123456' })
+    expect(r.wallFinish.color).toBe('#123456')
+    expect(r.corners[1].wall.finish).toBeUndefined()
+    expect(r.corners[2].wall.finish).toMatchObject({ color: '#123456', tex: 'metro-white' })
+  })
+})
+
+describe('strony świata', () => {
+  it('bez ustawienia słońce świeci tak jak dotąd', () => { for (const h of [6, 9, 13, 18]) { const a = ((h - 6) / 12) * Math.PI, s = sunAt(h); expect(s.x).toBeCloseTo(Math.cos(a) * 26); expect(s.z).toBeCloseTo(13) } })
+  it('słońce wschodzi na wschodzie i zachodzi na zachodzie', () => { for (const n of [0, 90, 215]) { const { east } = compass(n); expect(g.dot(sunAt(7, n), east)).toBeGreaterThan(20); expect(g.dot(sunAt(17, n), east)).toBeLessThan(-20) } })
+  it('nazywa kierunek okna', () => { expect(facing({ x: 0, z: -1 }).name).toBe('północ'); expect(facing({ x: 0, z: -1 }, 90).name).toBe('zachód'); expect(facing({ x: 1, z: 1 }).name).toBe('południowy wschód') })
+  it('odrzuca zdjęcie z obcego adresu', () => {
+    const p = { ...oneRoom(), north: 40, outside: { bg: 'photo' as const, rot: 0, level: 0, image: 'https://example.com/x.jpg' } }
+    const q = deserialize(serialize(p, lib)).project
+    expect([q.outside, q.north]).toEqual([undefined, 40])
   })
 })
 

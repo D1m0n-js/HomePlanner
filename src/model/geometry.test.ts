@@ -137,3 +137,28 @@ describe('meble', () => {
     expect(d).toEqual([1.5, 1.5, 2.5])
   })
 })
+
+describe('zmiana wymiarów a pozostałe pomieszczenia', () => {
+  it('nie rusza pokoi stojących osobno, także tuż obok', () => {
+    const p = project(room('a', 0, 0, 4, 3), room('b', 4.2, 0, 3, 3), room('c', 9, 0, 3, 3)), before = JSON.stringify(p.rooms.slice(1))
+    g.pushBeyond(p, g.edgeAt(p.rooms[0], 1), 0.5, false)
+    expect(JSON.stringify(p.rooms.slice(1))).toBe(before)
+    expect(g.sharedCluster(g.allEdges(p), g.edgeAt(p.rooms[0], 1))).toHaveLength(1)
+  })
+  it('odsuwa dołączone razem z tymi, które są dołączone do nich', () => {
+    const p = project(room('a', 0, 0, 4, 3), room('b', 4.12, 0, 3, 3), room('c', 7.24, 0, 2, 3), room('d', 12, 0, 2, 3))
+    g.pushBeyond(p, g.edgeAt(p.rooms[0], 1), 0.5, false)
+    expect(p.rooms.map((r) => r.corners[0].x)).toEqual([0, 4.62, 7.74, 12])
+  })
+})
+
+describe('podłoga w otworach', () => {
+  const door = (wallId: string, sill = 0) => ({ id: 'o', wallId, type: sill ? 'win-2' : 'door', offset: 1.5, w: 0.9, h: 2, sill, color: '#fff', hinge: 'l' as const, swing: 'in' as const, open: 0 })
+  it('dwa pokoje dzielą próg na pół, a drzwi zewnętrzne mają podłogę na całą grubość', () => {
+    const p = project(room('a', 0, 0, 4, 3), room('b', 4.12, 0, 3, 3)), area = (o: ReturnType<typeof door>) => { const m = g.doorFloors(p.rooms, [o]); return p.rooms.map((r) => (m.get(r.id) ?? []).reduce((s, q) => s + g.area(q), 0)) }
+    const inner = area(door(p.rooms[0].corners[1].wall.id))
+    expect(inner[0]).toBeCloseTo(0.9 * 0.06); expect(inner[1]).toBeCloseTo(0.9 * 0.06)
+    expect(area(door(p.rooms[0].corners[0].wall.id))[0]).toBeCloseTo(0.9 * 0.12)
+    expect(area(door(p.rooms[0].corners[0].wall.id, 0.85))).toEqual([0, 0])
+  })
+})

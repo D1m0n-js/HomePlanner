@@ -6,7 +6,7 @@ import * as g from './geometry'
 import { kitchenItems } from './kitchen'
 import { openingType } from './openings'
 import * as storage from './storage'
-import type { CustomItem, CustomTexture, Item, Kitchen, Library, Opening, Project, Room, RoomType, VariantData, Vec2 } from './types'
+import type { CustomItem, CustomTexture, Finish, Item, Kitchen, Library, Opening, Project, Room, RoomType, VariantData, Vec2 } from './types'
 import { ROOM_TYPES, uid } from './types'
 
 /** `more` – pozostałe meble przy zaznaczeniu kilku naraz. */
@@ -95,6 +95,13 @@ const setWall = (p: Project, wallId: string, t: number) => { for (const r of p.r
 export function moveRoomTo(p: Project, room: Room, corners: Room['corners'], move: (v: Vec2) => Vec2, angle = 0) {
   for (const it of itemsIn(p, room)) { Object.assign(it, move(it)); it.rot += angle }
   room.corners = corners
+}
+
+/** Zmiana wykończenia całego pomieszczenia obejmuje też ściany pomalowane osobno. */
+export function editRoomFinish(room: Room, fn: (f: Finish) => void) {
+  const key = (f: Finish) => JSON.stringify([f.color, f.tex, f.texHeight, f.rot ?? 0, f.scale ?? 1])
+  fn(room.wallFinish)
+  for (const { wall } of room.corners) if (wall.finish) { fn(wall.finish); if (key(wall.finish) === key(room.wallFinish)) delete wall.finish }
 }
 
 /** Podmienia obrys, pilnując otworów (te na usuniętych ścianach znikają). */
@@ -207,6 +214,8 @@ export const useStore = create<State>((set, get) => {
         g.pushBeyond(d, { ...next, a: { x: next.a.x, z: next.a.z } }, delta, false)
         reshape(d, room, corners)
       })
+      const now = get().project, me = now.rooms.find((r) => r.corners.some((c) => c.wall.id === wallId)), hit = me && g.overlappingRooms(now.rooms, me)
+      if (hit?.length) get().say(`Pomieszczenie nachodzi teraz na: ${hit.map((r) => r.name).join(', ')}. Odsuń je albo zmniejsz wymiar.`, true)
     },
     splitWall: (wallId) => {
       get().commit((d) => {

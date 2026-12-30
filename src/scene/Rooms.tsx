@@ -5,7 +5,7 @@ import { buildOpening, material } from '../catalog/build'
 import * as g from '../model/geometry'
 import { hasLedge, ledgeOf, openingType } from '../model/openings'
 import { useStore } from '../model/store'
-import type { Opening, Room } from '../model/types'
+import type { Opening, Room, Vec2 } from '../model/types'
 import { buildWalls, ceilingGeo, floorGeo, paintMaterial, texMaterial, type WallGeo } from './geo'
 import { useDraft } from './stage'
 
@@ -25,6 +25,8 @@ export function Rooms() {
   const plan = view === '2d', low = view === '3d' && wallMode === 'low'
   const walls = useMemo(() => buildWalls(rooms, openings, low ? 1.05 : 99, plan), [rooms, openings, low, plan, library, tick])
   useEffect(() => () => walls.forEach((w) => [w.body, w.cap, w.paint, w.tiled, w.skirting].forEach((x) => x.dispose())), [walls])
+
+  const doors = useMemo(() => g.doorFloors(rooms, openings), [rooms, openings])
 
   const refs = useRef(new Map<string, THREE.Group>()), opRefs = useRef(new Map<string, THREE.Group>())
   // pomieszczenie, nad którym trwa praca: odsłaniamy także ściany wspólne z sąsiadami
@@ -48,7 +50,7 @@ export function Rooms() {
 
   return (
     <>
-      {rooms.map((r) => <Floor key={r.id} room={r} selected={sel?.kind === 'room' && sel.id === r.id} tick={tick} ceiling={view === 'walk'} />)}
+      {rooms.map((r) => <Floor key={r.id} room={r} doors={doors.get(r.id)} selected={sel?.kind === 'room' && sel.id === r.id} tick={tick} ceiling={view === 'walk'} />)}
       {walls.map((w) => (
         <group key={w.id} ref={(o) => { o ? refs.current.set(w.id, o) : refs.current.delete(w.id) }} userData={{ pick: { kind: 'wall', id: w.id } }}>
           <WallMesh w={w} exterior={exterior} mark={hover === w.id || hits.includes(w.id) ? 'hot' : sel?.kind === 'wall' && sel.id === w.id ? 'sel' : null} plan={plan} />
@@ -79,9 +81,9 @@ function WallMesh({ w, exterior, mark, plan }: { w: WallGeo; exterior: string; m
   )
 }
 
-function Floor({ room, selected, tick, ceiling }: { room: Room; selected: boolean; tick: number; ceiling: boolean }) {
+function Floor({ room, doors, selected, tick, ceiling }: { room: Room; doors?: Vec2[][]; selected: boolean; tick: number; ceiling: boolean }) {
   const library = useStore((s) => s.library)
-  const floor = useMemo(() => floorGeo(room), [room.corners, room.floor, tick, library]), ceil = useMemo(() => ceilingGeo(room), [room.corners, room.height])
+  const floor = useMemo(() => floorGeo(room, doors), [room.corners, room.floor, doors, tick, library]), ceil = useMemo(() => ceilingGeo(room), [room.corners, room.height])
   useEffect(() => () => floor.dispose(), [floor])
   useEffect(() => () => ceil.dispose(), [ceil])
   return (
