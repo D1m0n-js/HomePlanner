@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { CATALOG, hingeOf, resolve, setCustomItems } from '../catalog/items'
 import { surfaceById } from '../catalog/textures'
 import { findIssues } from './checks'
-import { materials, shopping } from './cost'
+import { materials, shopping, wallFinishes } from './cost'
 import { demoProject } from './demo'
 import * as g from './geometry'
 import { compass, facing, sunAt } from './sun'
@@ -196,6 +196,22 @@ describe('malowanie pomieszczenia', () => {
     expect(r.wallFinish.color).toBe('#123456')
     expect(r.corners[1].wall.finish).toBeUndefined()
     expect(r.corners[2].wall.finish).toMatchObject({ color: '#123456', tex: 'metro-white' })
+  })
+})
+
+describe('pasek pod sufitem', () => {
+  it('jest liczony osobno od farby i płytek, a suma się zgadza', () => {
+    const p = oneRoom(), r = p.rooms[0], sum = () => { const e = g.allEdges(p); return wallFinishes(p, e, e[0]) }
+    r.wallFinish = { color: '#336699' }
+    const before = sum()
+    r.band = { h: 0.1, color: '#ffffff' }
+    const len = g.roomEdges(r)[0].len, after = sum()
+    expect(before.band).toBe(0)
+    expect(after.band).toBeCloseTo(0.1 * len)
+    expect(after.paint + after.band).toBeCloseTo(before.paint)
+    r.wallFinish = { color: '#336699', tex: 'metro-white' } // płytki do sufitu kończą się pod paskiem
+    expect(sum().tiled).toBeCloseTo((r.height - 0.1) * len); expect(sum().paint).toBeCloseTo(0)
+    expect(deserialize(serialize(p, lib)).project.rooms[0].band).toEqual({ h: 0.1, color: '#ffffff' })
   })
 })
 

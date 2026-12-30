@@ -134,3 +134,5 @@ dialog { border: 0; border-radius: 12px; padding: 0; width: 460px; max-width: ca
 .compass { display: block; } .compass.live { cursor: grab; touch-action: none; border-radius: 50%; } .compass.live:active { cursor: grabbing; } .compass.live:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .northmark { position: absolute; top: 12px; right: 12px; opacity: 0.92; }
 .hinge { display: grid; gap: 4px; font-size: 13px; color: var(--mute, #5a6872); } .modrow .hint { margin: 0; max-width: 260px; } .looks .btn { margin-top: 8px; } .kitchen .grid3 { margin-top: 8px; }
+
+.right .btn.wide { white-space: normal; }

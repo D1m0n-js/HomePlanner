@@ -921,11 +921,16 @@ function pane(b: B, cx: number, y: number, w: number, h: number, q: number, z: n
 }
 
 /** Lokalnie: x wzdłuż ściany, +z do wnętrza pomieszczenia, y = 0 na dole otworu. */
+const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
 export function buildOpening(o: OpeningLook): THREE.Group {
   const root = new THREE.Group(), slots: Slots = { front: ['', o.color, 'matte'], handle: ['', '#8f9295', 'metal'], body: ['', '#9b958b', 'matte'], ledge: ['', o.ledge?.color ?? o.color, 'matte'] }
   const st = new B(), { w, h, t } = o
   const put = (b: B, x = 0, z = 0, ry = 0) => { const g = b.group(slots, undefined, false); g.position.set(x, 0, z); g.rotation.y = ry; root.add(g) }
-  if (o.sill < 0.01) st.box('body', w, 0.006, t, 0, 0, 0)
+  if (o.sill < 0.01) { // podłogi obu pomieszczeń schodzą się pod drzwiami; niewidoczna płytka pozwala kliknąć samo przejście
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, t).rotateX(-Math.PI / 2), unseen)
+    m.position.y = 0.004
+    root.add(m)
+  }
   if (o.kind === 'pass') { put(st); return root }
   const z0 = o.swing === 'in' ? 1 : -1
   if (o.kind === 'door') {

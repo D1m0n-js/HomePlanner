@@ -12,6 +12,7 @@ import { useDraft } from './stage'
 const capMat = new THREE.MeshStandardMaterial({ color: '#2b343b', roughness: 0.9 })
 const partMat = new THREE.MeshStandardMaterial({ color: '#8b98a3', roughness: 0.9 })
 const ceilMat = new THREE.MeshStandardMaterial({ color: '#fafafa', roughness: 1 })
+const shadeMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
 const selMat = new THREE.MeshBasicMaterial({ color: '#2f6bff', transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
 const hotMat = new THREE.MeshBasicMaterial({ color: '#ffb300', transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
 
@@ -24,7 +25,7 @@ export function Rooms() {
 
   const plan = view === '2d', low = view === '3d' && wallMode === 'low'
   const walls = useMemo(() => buildWalls(rooms, openings, low ? 1.05 : 99, plan), [rooms, openings, low, plan, library, tick])
-  useEffect(() => () => walls.forEach((w) => [w.body, w.cap, w.paint, w.tiled, w.skirting].forEach((x) => x.dispose())), [walls])
+  useEffect(() => () => walls.forEach((w) => [w.body, w.cap, w.paint, w.tiled, w.band, w.skirting].forEach((x) => x.dispose())), [walls])
 
   const doors = useMemo(() => g.doorFloors(rooms, openings), [rooms, openings])
 
@@ -75,8 +76,9 @@ function WallMesh({ w, exterior, mark, plan }: { w: WallGeo; exterior: string; m
       {has(w.cap) && <mesh geometry={w.cap} material={capMat} />}
       {has(w.paint) && <mesh geometry={w.paint} material={paintMaterial(w.finish.color)} receiveShadow />}
       {has(w.tiled) && w.finish.tex && <mesh geometry={w.tiled} material={texMaterial(w.finish.tex)} receiveShadow />}
+      {has(w.band) && <mesh geometry={w.band} material={paintMaterial(w.bandColor)} receiveShadow />}
       {has(w.skirting) && <mesh geometry={w.skirting} material={skirtMaterial(w.skirtColor)} receiveShadow />}
-      {mark && (plan ? [w.cap, w.body] : [w.paint, w.tiled, w.cap]).map((b, i) => has(b) && <mesh key={i} geometry={b} material={mark === 'hot' ? hotMat : selMat} renderOrder={2} />)}
+      {mark && (plan ? [w.cap, w.body] : [w.paint, w.tiled, w.band, w.cap]).map((b, i) => has(b) && <mesh key={i} geometry={b} material={mark === 'hot' ? hotMat : selMat} renderOrder={2} />)}
     </>
   )
 }
@@ -92,6 +94,8 @@ function Floor({ room, doors, selected, tick, ceiling }: { room: Room; doors?: V
       {selected && <mesh geometry={floor} material={selMat} position-y={0.004} renderOrder={2} />}
       {/* sufit jest jednostronny: widać go tylko od środka */}
       <mesh geometry={ceil} material={ceilMat} castShadow={ceiling} visible={ceiling} />
+      {/* wyżej położony cień stropu: bez niego tolerancja cieni zostawia pod sufitem jasny pasek */}
+      <mesh geometry={ceil} material={shadeMat} position-y={0.2} castShadow visible={ceiling} raycast={() => null} />
     </group>
   )
 }
@@ -131,7 +135,8 @@ function PlanSymbol({ o, t, selected, y }: { o: Opening; t: number; selected: bo
   const s = o.swing === 'in' ? 1 : -1
   return (
     <>
-      {bar('bg', 0, 0, o.w, t, paper)}
+      {/* przez drzwi i przejścia widać podłogę, okno zakrywa ścianę bielą; niewidoczne pole służy do klikania */}
+      {bar('bg', 0, 0, o.w, t, type.kind === 'window' || o.sill > 0.02 ? paper : shadeMat)}
       {[-1, 1].map((k) => bar('j' + k, k * (o.w / 2 - 0.012), 0, 0.024, t, line, 0.004))}
       {type.kind === 'window' && [-1, 1].map((k) => bar('w' + k, 0, k * (t / 2 - 0.012), o.w, 0.024, line, 0.004))}
       {type.kind === 'window' && bar('g', 0, 0, o.w, 0.03, selected ? inkSel : pane, 0.004)}

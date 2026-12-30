@@ -41,11 +41,14 @@ export interface WallGeo {
   cap: THREE.BufferGeometry
   paint: THREE.BufferGeometry
   tiled: THREE.BufferGeometry
+  /** pasek pod sufitem */
+  band: THREE.BufferGeometry
   skirting: THREE.BufferGeometry
   mid: Vec2
   n: Vec2
   finish: Finish
   skirtColor: string
+  bandColor: string
   cuts: string[]
   /** ścianka niepełna na całej długości – niczego nie zasłania */
   low: boolean
@@ -64,7 +67,7 @@ function miterAt(room: Room, i: number) {
 export function buildWalls(rooms: Room[], openings: Opening[], maxH: number, plan: boolean): WallGeo[] {
   const edges = g.allEdges({ rooms })
   return edges.map((e) => {
-    const side = new Tris(), cap = new Tris(), paint = new Tris(), tiled = new Tris(), sk = new Tris()
+    const side = new Tris(), cap = new Tris(), paint = new Tris(), tiled = new Tris(), band = new Tris(), sk = new Tris()
     const H = e.room.height, top = Math.min(H, maxH), cuts = g.cutsOn(openings, edges, e), lower = g.heightCuts(edges, e)
     for (const pc of g.wallPieces(rooms, openings, edges, e)) {
       const c = g.centroid(pc.poly), u = Math.max(0, Math.min(e.len, g.dot(g.sub(c, e.a), e.dir)))
@@ -84,6 +87,7 @@ export function buildWalls(rooms: Room[], openings: Opening[], maxH: number, pla
     }
     const f = e.room.wallFinish, finish = e.a && (e.room.corners[e.i].wall.finish ?? f)
     const uv = uvFor(finish.tex, finish.rot, finish.scale), split = finish.tex ? finish.texHeight ?? H : 0
+    const strip = e.room.band, edge = strip ? H - Math.min(strip.h, H) : H // powyżej tej wysokości biegnie pasek
     const at = (u: number, y: number, off: number) => [e.a.x + e.dir.x * u - e.n.x * off, y, e.a.z + e.dir.z * u - e.n.z * off]
     const wall = e.room.corners[e.i].wall, skirt = skirtOf(e.room), prof = skirtProfile(skirt), n = e.room.corners.length
     const skUv = skirt.color.startsWith('tex:') ? uvFor(skirt.color.slice(4)) : (u: number, v: number) => [u / 1.6, v / 0.8]
@@ -94,8 +98,10 @@ export function buildWalls(rooms: Room[], openings: Opening[], maxH: number, pla
     if (!plan) for (const b of g.wallBands(e.len, H, [...cuts, ...lower])) for (const [s0, s1] of b.solid) {
       const y0 = s0, y1 = Math.min(s1, top)
       if (y1 - y0 < 0.001) continue
-      if (split > y0) rect(tiled, b.u0, b.u1, y0, Math.min(y1, split), 0.002)
-      if (split < y1) rect(paint, b.u0, b.u1, Math.max(y0, split), y1, 0.002)
+      const yw = Math.min(y1, edge)
+      if (Math.min(yw, split) > y0) rect(tiled, b.u0, b.u1, y0, Math.min(yw, split), 0.002)
+      if (Math.max(y0, split) < yw) rect(paint, b.u0, b.u1, Math.max(y0, split), yw, 0.002)
+      if (y1 - Math.max(y0, edge) > 0.0005) rect(band, b.u0, b.u1, Math.max(y0, edge), y1, 0.002)
       if (hasSkirt(e.room, wall) && y0 === 0 && y1 > skirt.h + 0.01) {
         // w narożnikach listwy schodzą się pod kątem, także na narożnikach wypukłych
         const uAt = (end: 0 | 1, off: number) => (end ? b.u1 - (b.u1 > e.len - 1e-3 ? off * miter[1] : 0) : b.u0 + (b.u0 < 1e-3 ? off * miter[0] : 0))
@@ -114,7 +120,7 @@ export function buildWalls(rooms: Room[], openings: Opening[], maxH: number, pla
       }
     }
     return {
-      id: e.id, roomId: e.room.id, body: side.build(), cap: cap.build(), paint: paint.build(), tiled: tiled.build(), skirting: sk.build(),
+      id: e.id, roomId: e.room.id, body: side.build(), cap: cap.build(), paint: paint.build(), tiled: tiled.build(), band: band.build(), bandColor: strip?.color ?? '#ffffff', skirting: sk.build(),
       mid: g.add(e.a, e.dir, e.len / 2), n: e.n, finish, skirtColor: skirt.color, cuts: cuts.map((c) => c.id), low: lower.some((c) => c.u0 < 0.01 && c.u1 > e.len - 0.01 && c.y0 <= 1.4), across: g.sharedWith(edges, e).map((s) => s.edge.room.id),
     }
   })

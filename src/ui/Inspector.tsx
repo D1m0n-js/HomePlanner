@@ -147,8 +147,29 @@ function RoomPanel({ room, p, onTexture }: { room: Room; p: Project; onTexture: 
         {room.corners.some((c) => c.wall.finish) && <p className="hint small">Zmiana koloru lub płytek obejmuje też ściany pomalowane osobno. Pojedynczą ścianę zmienisz po jej kliknięciu.</p>}
         {room.corners.some((c) => c.wall.finish) && <button className="btn wide" onClick={() => commit((d) => { for (const c of d.rooms.find((r) => r.id === room.id)!.corners) delete c.wall.finish })}>Ujednolić wszystkie ściany</button>}
       </Section>
+      <BandSection room={room} p={p} edit={edit} />
       <SkirtSection room={room} p={p} edit={edit} onTexture={onTexture} />
     </>
+  )
+}
+
+/** Pasek innego koloru między ścianą a sufitem. */
+function BandSection({ room, p, edit }: { room: Room; p: Project; edit: (k: string, fn: (r: Room) => void) => void }) {
+  const b = room.band, size = String(b ? Math.round(b.h * 1000) / 10 : 0)
+  const width = (h: number) => edit('bandh', (r) => { if (h > 0) r.band = { color: '#ffffff', ...r.band, h }; else delete r.band })
+  return (
+    <Section title="Pasek pod sufitem" extra={<span className="sum">{b ? cm(b.h) : 'brak'}</span>}>
+      <Seg label="Szerokość paska" value={size} onChange={(v) => width(+v / 100)} options={[['0', 'Brak'], ['5', '5'], ['10', '10'], ['15', '15'], ['20', '20'], ['30', '30']]} />
+      {b && (
+        <>
+          <Num label="Szerokość paska" value={b.h} min={1} max={Math.min(150, room.height * 100)} step={1} onChange={width} />
+          <h4>Kolor paska</h4>
+          <Swatches value={b.color} options={paintList} names={paintNames} onPick={(c) => edit('bandc', (r) => { if (r.band) r.band.color = c })} />
+          {p.rooms.length > 1 && <button className="btn wide" onClick={() => { useStore.getState().commit((d) => { for (const r of d.rooms) r.band = { ...b } }); useStore.getState().say('Pasek jest teraz we wszystkich pomieszczeniach.') }}>Zastosuj do wszystkich pomieszczeń</button>}
+        </>
+      )}
+      <p className="hint small">{b ? 'Pasek biegnie po wszystkich ścianach pomieszczenia i zakrywa górę farby lub płytek.' : 'Pasek oddziela kolor ściany od sufitu. Najlepiej widać go w spacerze.'}</p>
+    </Section>
   )
 }
 

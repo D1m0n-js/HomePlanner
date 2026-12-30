@@ -37,6 +37,8 @@ export interface Room {
   skirting: boolean
   /** brak = biała listwa z wersji 1.0.0 */
   skirt?: Skirt
+  /** pasek pod sufitem: wysokość w metrach i kolor; brak = ściana w jednym kolorze aż do sufitu */
+  band?: { h: number; color: string }
 }
 
 /** Listwa przypodłogowa. Wymiary w metrach. */

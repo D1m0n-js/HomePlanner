@@ -53,7 +53,7 @@ export function deserialize(text: string): { project: Project; library: Library 
 }
 
 const validContent = (p: any) => p && Array.isArray(p.rooms) && Array.isArray(p.items) && Array.isArray(p.openings) &&
-  p.rooms.every((r: any) => isNum(r.height) && (r.skirt === undefined || ([r.skirt?.h, r.skirt?.t].every(isNum) && COLOR.test(r.skirt.color))) && r.wallFinish && r.floor && Array.isArray(r.corners) && r.corners.length >= 3 && r.corners.every((c: any) => isNum(c.x) && isNum(c.z) && c.wall?.id && isNum(c.wall.thickness) && (c.wall.height === undefined || isNum(c.wall.height)))) &&
+  p.rooms.every((r: any) => isNum(r.height) && (r.skirt === undefined || ([r.skirt?.h, r.skirt?.t].every(isNum) && COLOR.test(r.skirt.color))) && (r.band === undefined || (isNum(r.band?.h) && COLOR.test(r.band.color))) && r.wallFinish && r.floor && Array.isArray(r.corners) && r.corners.length >= 3 && r.corners.every((c: any) => isNum(c.x) && isNum(c.z) && c.wall?.id && isNum(c.wall.thickness) && (c.wall.height === undefined || isNum(c.wall.height)))) &&
   p.items.every((i: any) => typeof i.ref === 'string' && [i.x, i.y, i.z, i.rot, i.w, i.d, i.h].every(isNum)) &&
   p.openings.every((o: any) => typeof o.wallId === 'string' && [o.offset, o.w, o.h, o.sill].every(isNum) && (o.ledge === undefined || ([o.ledge?.out, o.ledge?.side, o.ledge?.t].every(isNum) && COLOR.test(o.ledge.color))))
 

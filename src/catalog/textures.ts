@@ -11,7 +11,7 @@ interface Pen { c: Ctx; b: Ctx; rnd: () => number }
 export interface Surface {
   id: string
   name: string
-  group: 'Drewno i panele' | 'Jodełka i wzory' | 'Gres i płytki podłogowe' | 'Płytki ścienne' | 'Mozaiki' | 'Płytki wzorzyste' | 'Kamień i beton' | 'Wykładziny' | 'Ściany'
+  group: 'Drewno i panele' | 'Jodełka i wzory' | 'Mozaika parkietowa' | 'Gres i płytki podłogowe' | 'Płytki ścienne' | 'Mozaiki' | 'Płytki wzorzyste' | 'Kamień i beton' | 'Wykładziny' | 'Ściany'
   use: 'floor' | 'wall' | 'both'
   size: [number, number]
   rough: number
@@ -129,6 +129,85 @@ const basket = (color: string, s = 0.24, n = 4): Pick<Surface, 'size' | 'draw'> 
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < n; k++)
       (i + j) % 2 ? plank(p, i * s, j * s + (k * s) / n, s, s / n, 0, color, 0.12) : plank(p, i * s + ((k + 1) * s) / n, j * s, s, s / n, Math.PI / 2, color, 0.12)
   },
+})
+
+/** Drobna mozaika z listewek; `dark` daje szachownicę z dwóch gatunków drewna. */
+const mosaic = (color: string, s = 0.12, n = 5, dark = color, cells = 8): Pick<Surface, 'size' | 'draw'> => ({
+  size: [s * cells, s * cells],
+  draw: (p) => {
+    for (let i = 0; i < cells; i++) for (let j = 0; j < cells; j++) for (let k = 0; k < n; k++)
+      (i + j) % 2 ? plank(p, i * s, j * s + (k * s) / n, s, s / n, 0, color, 0.13, 0.0008) : plank(p, i * s + ((k + 1) * s) / n, j * s, s, s / n, Math.PI / 2, dark, 0.13, 0.0008)
+  },
+})
+
+/** Splot listew o szerokości `bw` co `q`, z kwadratami wypełnionymi klepką. */
+function weave(p: Pen, q: number, bw: number, from: number, to: number, color: string, infill: string) {
+  const n = 3, a = q - bw
+  for (let i = from; i <= to; i++) for (let j = from; j <= to; j++) {
+    for (let k = 0; k < n; k++) (i + j) % 2 ? plank(p, i * q + bw, j * q + bw + (k * a) / n, a, a / n, 0, infill, 0.1, 0.001) : plank(p, i * q + bw + ((k + 1) * a) / n, j * q + bw, a, a / n, Math.PI / 2, infill, 0.1, 0.001)
+    ;(i + j) % 2 ? plank(p, i * q + bw, (j - 1) * q + bw, 2 * q - bw, bw, Math.PI / 2, color, 0.08) : plank(p, (i - 1) * q + bw, j * q, 2 * q - bw, bw, 0, color, 0.08)
+  }
+}
+
+/** Panel pałacowy: rama z desek, a w środku splot – ukośny (Wersal) albo prosty (Chantilly). */
+const palace = (color: string, slanted: boolean, infill = color): Pick<Surface, 'size' | 'draw'> => {
+  const S = 0.96, f = 0.09, inner = S - 2 * f, bw = 0.075, q = slanted ? (inner * Math.SQRT2) / 4 : (inner - bw) / 2
+  return {
+    size: [S, S],
+    draw: (p) => {
+      for (const k of [p.c, p.b]) { k.save(); k.beginPath(); k.rect(f, f, inner, inner); k.clip(); k.translate(S / 2, S / 2); if (slanted) k.rotate(Math.PI / 4); k.translate(-bw / 2, -bw / 2) }
+      weave(p, q, bw, -4, 4, color, infill)
+      p.c.restore(); p.b.restore()
+      plank(p, 0, 0, S - f, f, 0, color, 0.06); plank(p, S, 0, S - f, f, Math.PI / 2, color, 0.06)
+      plank(p, f, S - f, S - f, f, 0, color, 0.06); plank(p, f, f, S - f, f, Math.PI / 2, color, 0.06)
+    },
+  }
+}
+
+/** Kwadraty z klepki rozdzielone listwami, z ciemną wstawką na każdym skrzyżowaniu. */
+const inlay = (color: string, dot: string, q = 0.24, bw = 0.05): Pick<Surface, 'size' | 'draw'> => ({
+  size: [q * 4, q * 4],
+  draw: (p) => {
+    const a = q - bw, n = 4
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const x = i * q, y = j * q
+      for (let k = 0; k < n; k++) (i + j) % 2 ? plank(p, x + bw, y + bw + (k * a) / n, a, a / n, 0, color, 0.1, 0.001) : plank(p, x + bw + ((k + 1) * a) / n, y + bw, a, a / n, Math.PI / 2, color, 0.1, 0.001)
+      plank(p, x + bw, y, a, bw, 0, color, 0.08); plank(p, x + bw, y + bw, a, bw, Math.PI / 2, color, 0.08); plank(p, x, y, bw, bw, 0, dot, 0.08)
+    }
+  },
+})
+
+/** Romby w trzech odcieniach, układające się w kostki. */
+const cubes = (tones: [string, string, string], a = 0.12): Pick<Surface, 'size' | 'draw'> => {
+  const W = a * Math.sqrt(3), nx = 4, ny = 4, w = (a * Math.sqrt(3)) / 2
+  return {
+    size: [W * nx, 1.5 * a * ny],
+    draw: (p) => {
+      for (let j = -1; j <= ny; j++) for (let i = -1; i <= nx; i++) for (let k = 0; k < 3; k++) {
+        const row = (j + ny) % ny, x = (i + (row % 2) / 2) * W, y = j * 1.5 * a, f = (k * 2 * Math.PI) / 3, t = f - Math.PI / 6, ax = x - Math.sin(f) * a, ay = y + Math.cos(f) * a
+        plank({ ...p, rnd: rng(`q${tones[k]}${(i + nx) % nx}${row}`) }, ax + w * Math.sin(t), ay - w * Math.cos(t), a, w, t, tones[k], 0.06, 0.001, a / 2)
+      }
+    },
+  }
+}
+
+/** Jodełka, w której każdy krok to `m` klepek obok siebie. */
+const herringMulti = (color: string, m: number, w = 0.07, n = 4): Pick<Surface, 'size' | 'draw'> => ({
+  size: [2 * n * w * m, 2 * n * w * m],
+  draw: (p) => {
+    const N = 2 * n, g = w * m, L = n * g
+    for (let k = -N; k < 2 * N; k++) for (let c = -2; c < 3; c++) for (let s = 0; s < m; s++) {
+      const id = `${((k % N) + N) % N}.${s}`
+      plank({ ...p, rnd: rng(`h${color}${id}`) }, (k + c * N) * g, k * g + s * w, L, w, 0, color, 0.1)
+      plank({ ...p, rnd: rng(`v${color}${id}`) }, (k + n + 1 + c * N) * g - s * w, (k - n + 1) * g, L, w, Math.PI / 2, color, 0.1)
+    }
+  },
+})
+
+/** Drabinka: krótkie klepki między długimi listwami. */
+const ladder = (color: string, rail = 0.07, rung = 0.35): Pick<Surface, 'size' | 'draw'> => ({
+  size: [2 * (rail + rung), 12 * rail],
+  draw: (p) => { for (let i = 0; i < 2; i++) { const x = i * (rail + rung); plank(p, x + rail, 0, 12 * rail, rail, Math.PI / 2, color, 0.08); for (let j = 0; j < 12; j++) plank(p, x + rail, j * rail, rung, rail, 0, color, 0.1) } },
 })
 
 /** Szum o okresie równym rozmiarowi kafla. */
@@ -341,6 +420,7 @@ const stripes = (a: string, b2: string, w: number): Pick<Surface, 'size' | 'draw
 
 const wood = { group: 'Drewno i panele', use: 'floor', rough: 0.55, bump: 0.6 } as const
 const patt = { group: 'Jodełka i wzory', use: 'floor', rough: 0.5, bump: 0.6 } as const
+const parq = { group: 'Mozaika parkietowa', use: 'floor', rough: 0.5, bump: 0.6 } as const
 const tile = { group: 'Gres i płytki podłogowe', use: 'both', rough: 0.35, bump: 1 } as const
 const wtile = { group: 'Płytki ścienne', use: 'both', rough: 0.13, bump: 1 } as const
 const mosa = { group: 'Mozaiki', use: 'both', rough: 0.2, bump: 1 } as const
@@ -367,7 +447,28 @@ export const SURFACES: Surface[] = [
   { id: 'herring-walnut', name: 'Jodełka orzech', ...patt, rot: 45, ...herring('#64432f', 0.12, 5) },
   { id: 'chevron-oak', name: 'Szewron dębowy', ...patt, ...chevron('#c49c6f') },
   { id: 'chevron-grey', name: 'Szewron szary', ...patt, ...chevron('#a89f93') },
-  { id: 'mosaic-oak', name: 'Mozaika parkietowa', ...patt, ...basket('#b98a57') },
+  { id: 'herring-double-oak', name: 'Jodełka podwójna dąb', ...patt, rot: 45, ...herringMulti('#c0976a', 2) },
+  { id: 'herring-double-smoked', name: 'Jodełka podwójna wędzona', ...patt, rot: 45, ...herringMulti('#7e5a3c', 2) },
+  { id: 'herring-triple-light', name: 'Jodełka potrójna bielona', ...patt, rot: 45, ...herringMulti('#dac8ab', 3, 0.05) },
+  { id: 'mosaic-oak', name: 'Mozaika klasyczna dąb', ...parq, ...basket('#b98a57') },
+  { id: 'mosaic-light', name: 'Mozaika klasyczna bielona', ...parq, ...basket('#dac8ab') },
+  { id: 'mosaic-walnut', name: 'Mozaika klasyczna orzech', ...parq, ...basket('#6b4832') },
+  { id: 'mosaic-fine-oak', name: 'Mozaika drobna dąb 12×12', ...parq, ...mosaic('#c0935f') },
+  { id: 'mosaic-fine-light', name: 'Mozaika drobna jesion 12×12', ...parq, ...mosaic('#dcc9a9') },
+  { id: 'mosaic-fine-smoked', name: 'Mozaika drobna wędzona 12×12', ...parq, ...mosaic('#7e5a3c') },
+  { id: 'mosaic-fine-grey', name: 'Mozaika drobna szara 12×12', ...parq, ...mosaic('#a69c8e') },
+  { id: 'mosaic-diag-oak', name: 'Mozaika ukośna dąb', ...parq, rot: 45, ...mosaic('#bd8f5c', 0.16, 7, undefined, 6) },
+  { id: 'mosaic-duo', name: 'Mozaika dąb i orzech', ...parq, ...mosaic('#cda574', 0.16, 7, '#76503a', 6) },
+  { id: 'mosaic-inlay', name: 'Mozaika z ciemną wstawką', ...parq, ...inlay('#c39a6b', '#4a3225') },
+  { id: 'mosaic-inlay-diag', name: 'Mozaika ukośna z wstawką', ...parq, rot: 45, ...inlay('#d2b48a', '#6b4832') },
+  { id: 'versailles-oak', name: 'Wersal dębowy', ...parq, ...palace('#bb8f5f', true) },
+  { id: 'versailles-light', name: 'Wersal bielony', ...parq, ...palace('#d8c5a6', true) },
+  { id: 'versailles-smoked', name: 'Wersal wędzony', ...parq, ...palace('#79563a', true) },
+  { id: 'chantilly-oak', name: 'Chantilly dębowy', ...parq, ...palace('#c0976a', false) },
+  { id: 'chantilly-duo', name: 'Chantilly orzech i dąb', ...parq, ...palace('#6d4a33', false, '#c39a6b') },
+  { id: 'cubes-wood', name: 'Kostki 3D, trzy gatunki', ...parq, ...cubes(['#d6b585', '#a9794c', '#5e4030']) },
+  { id: 'ladder-oak', name: 'Drabinka dębowa', ...parq, ...ladder('#bf9364') },
+  { id: 'industrial-oak', name: 'Parkiet przemysłowy dąb', ...parq, ...planks('#c1986a', 0.022, 40, 0.32, 0.16) },
   { id: 'gres-grey', name: 'Gres jasnoszary 60×60', ...tile, ...tiles(0.6, 0.6, '#c6c5c1', { fill: 'stone', grout: '#a9a8a4' }) },
   { id: 'gres-graphite', name: 'Gres grafitowy 60×60', ...tile, ...tiles(0.6, 0.6, '#54575a', { fill: 'stone', grout: '#3c3e40' }) },
   { id: 'gres-beige', name: 'Gres beżowy 60×60', ...tile, ...tiles(0.6, 0.6, '#d5c7b1', { fill: 'stone', grout: '#b5a893' }) },

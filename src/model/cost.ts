@@ -15,13 +15,15 @@ const cm = (v: number) => (Math.round(v * 1000) / 10).toLocaleString('pl-PL')
 /** Powierzchnie wykończeń w pomieszczeniu: farba i płytki liczone osobno, bez otworów. */
 export function wallFinishes(p: Pick<Project, 'rooms' | 'openings'>, edges: g.Edge[], e: g.Edge) {
   const f = e.room.corners[e.i].wall.finish ?? e.room.wallFinish, H = e.room.height, split = f.tex ? f.texHeight ?? H : 0
-  let paint = 0, tiled = 0
+  const edge = e.room.band ? H - Math.min(e.room.band.h, H) : H
+  let paint = 0, tiled = 0, band = 0
   for (const b of g.wallBands(e.len, H, [...g.cutsOn(p.openings, edges, e), ...g.heightCuts(edges, e)])) for (const [y0, y1] of b.solid) {
-    const t = Math.max(0, Math.min(y1, split) - y0)
+    const yw = Math.max(y0, Math.min(y1, edge)), t = Math.max(0, Math.min(yw, split) - y0)
     tiled += t * (b.u1 - b.u0)
-    paint += (y1 - y0 - t) * (b.u1 - b.u0)
+    paint += (yw - y0 - t) * (b.u1 - b.u0)
+    band += (y1 - yw) * (b.u1 - b.u0)
   }
-  return { f, paint, tiled }
+  return { f, paint, tiled, band }
 }
 
 export function materials(p: Project, lib: Library): MatRow[] {
@@ -41,8 +43,9 @@ export function materials(p: Project, lib: Library): MatRow[] {
     const skKey = plain ? 'skirting' : `skirting:${cm(sk.h)}x${cm(sk.t)}:${sk.profile}:${sk.color}`
     const skColor = plain ? 'biała' : sk.color.startsWith('tex:') ? tex(sk.color.slice(4)) : sk.color.startsWith('wood:') ? `drewno ${sk.color.slice(5)}` : sk.color
     for (const e of g.roomEdges(r)) {
-      const { f, paint, tiled } = wallFinishes(p, edges, e)
+      const { f, paint, tiled, band } = wallFinishes(p, edges, e)
       if (paint > 0.01) add('paint:' + f.color, 'Farby', `Farba ścienna ${f.color}`, (paint * c.coats) / c.cover, 'l', r.name)
+      if (band > 0.001) add('paint:' + r.band!.color, 'Farby', `Farba ścienna ${r.band!.color}`, (band * c.coats) / c.cover, 'l', r.name)
       if (tiled > 0.01) add('wall:' + f.tex, 'Okładziny ścian', tex(f.tex!), tiled * k, 'm²', r.name)
       if (hasSkirt(r, r.corners[e.i].wall)) add(skKey, 'Podłogi', `Listwa przypodłogowa ${cm(sk.h)} × ${cm(sk.t)} cm, ${skColor}`, (e.len - g.cutsOn(p.openings, edges, e).filter((q) => q.y0 < sk.h).reduce((s, q) => s + q.u1 - q.u0, 0)) * k, 'mb', r.name)
     }
