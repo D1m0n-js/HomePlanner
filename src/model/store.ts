@@ -3,10 +3,11 @@ import { create } from 'zustand'
 import { resolve, setCustomItems } from '../catalog/items'
 import { forgetTexture, setCustomTextures } from '../catalog/textures'
 import * as g from './geometry'
+import { hallItems } from './hall'
 import { kitchenItems } from './kitchen'
 import { openingType } from './openings'
 import * as storage from './storage'
-import type { CustomItem, CustomTexture, Finish, Item, Kitchen, Library, Opening, Project, Room, RoomType, VariantData, Vec2 } from './types'
+import type { CustomItem, CustomTexture, Finish, Hall, Item, Kitchen, Library, Opening, Project, Room, RoomType, VariantData, Vec2 } from './types'
 import { ROOM_TYPES, uid } from './types'
 
 /** `more` – pozostałe meble przy zaznaczeniu kilku naraz. */
@@ -71,6 +72,7 @@ interface State {
   startItem: (ref: string) => void
   /** Buduje zabudowę od nowa; `group` zastępuje istniejącą. */
   buildKitchen: (k: Kitchen, group?: string) => void
+  buildHall: (k: Hall, group?: string) => void
   addVariant: (name: string) => void
   switchVariant: (id: string) => void
   removeVariant: (id: string) => void
@@ -87,7 +89,7 @@ export const makeRoom = (type: RoomType, name: string, corners: Room['corners'],
   return { id: uid(), name, type, corners, height, wallFinish: { color: t.color, tex: t.tiles, texHeight: t.tiles ? 1.2 : undefined }, floor: { tex: t.floor, rot: 0, scale: 1 }, skirting: !t.tiles }
 }
 
-const variantData = (p: Project): VariantData => ({ rooms: p.rooms, openings: p.openings, items: p.items, measures: p.measures, exterior: p.exterior, kitchens: p.kitchens })
+const variantData = (p: Project): VariantData => ({ rooms: p.rooms, openings: p.openings, items: p.items, measures: p.measures, exterior: p.exterior, kitchens: p.kitchens, halls: p.halls })
 
 const itemsIn = (p: Project, room: Room) => p.items.filter((i) => g.roomAt(p.rooms, i)?.id === room.id)
 const setWall = (p: Project, wallId: string, t: number) => { for (const r of p.rooms) for (const c of r.corners) if (c.wall.id === wallId) c.wall.thickness = t }
@@ -306,6 +308,11 @@ export const useStore = create<State>((set, get) => {
       get().commit((d) => { if (old) d.items = d.items.filter((i) => i.group !== old); d.items.push(...items); d.kitchens = { ...d.kitchens, [group]: k } })
       set({ sel: pickItems(items.map((i) => i.id)), tool: 'select', placing: null })
     },
+    buildHall: (k, old) => {
+      const group = old ?? uid(), items = hallItems(get().project, k, group)
+      get().commit((d) => { if (old) d.items = d.items.filter((i) => i.group !== old); d.items.push(...items); d.halls = { ...d.halls, [group]: k } })
+      set({ sel: pickItems(items.map((i) => i.id)), tool: 'select', placing: null })
+    },
     addVariant: (name) => {
       get().commit((d) => {
         if (!d.variants?.length || !d.variant) { const id = uid(); d.variants = [{ id, name: 'Wariant 1' }]; d.variant = id }
@@ -323,7 +330,7 @@ export const useStore = create<State>((set, get) => {
         if (!to?.data || !from) return
         const next = current(to).data!
         from.data = variantData(current(d))
-        Object.assign(d, { ...next, kitchens: next.kitchens })
+        Object.assign(d, { ...next, kitchens: next.kitchens, halls: next.halls })
         delete to.data
         d.variant = id
       })

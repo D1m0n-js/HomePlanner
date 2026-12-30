@@ -5,7 +5,7 @@ Aplikacja webowa (React, three.js przez react-three-fiber, TypeScript). Działa 
 ```
 npm install
 npm run dev      # http://localhost:5173
-npm test         # testy geometrii, kreatora kuchni, kosztorysu i zgodności plików
+npm test         # testy geometrii, kreatorów kuchni i przedpokoju, kosztorysu i zgodności plików
 npm run build    # gotowa strona w dist/, do wrzucenia na dowolny hosting statyczny
 npm run preview  # podgląd zbudowanej wersji
 ```
@@ -27,7 +27,7 @@ Dokładny model można dodać samemu: Meble → Moje → Dodaj własny mebel (GL
 
 ## Kod
 
-- `src/model` – dane projektu, geometria ścian, zapis, kontrola kolizji, kosztorys, kreator kuchni
+- `src/model` – dane projektu, geometria ścian, zapis, kontrola kolizji, kosztorys, kreatory kuchni i przedpokoju
 - `src/catalog` – katalog, generatory brył, tekstury
 - `src/scene` – scena 3D, rzut 2D, obsługa myszy, dokładne obrazy (`render.ts`)
 - `src/ui` – panele i okna dialogowe

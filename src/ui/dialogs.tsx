@@ -17,7 +17,7 @@ export function MiniPlan({ wallId, onPick, preview }: { wallId?: string; onPick:
     <svg className="mini" viewBox={`${b.x0 - m} ${b.z0 - m} ${b.x1 - b.x0 + 2 * m} ${b.z1 - b.z0 + 2 * m}`} role="group" aria-label="Wybierz ścianę">
       {p.rooms.map((r) => { const c = g.centroid(r.corners); return <g key={r.id}><polygon points={r.corners.map((q) => `${q.x},${q.z}`).join(' ')} fill="#fff" /><text x={c.x} y={c.z} fontSize={u * 3.4} textAnchor="middle">{r.name}</text></g> })}
       {preview && <polygon points={preview.map((q) => `${q.x},${q.z}`).join(' ')} className="new" strokeWidth={u * 0.7} strokeDasharray={`${u * 2} ${u * 1.4}`} />}
-      {g.allEdges(p).map((e) => {
+      {[...g.allEdges(p)].sort((q, r) => Number(q.id === wallId) - Number(r.id === wallId)).map((e) => { // wybrana na wierzchu, bo wspólna ściana ma drugą krawędź sąsiada
         const a = g.add(e.a, e.n, e.t / 2), c = g.add(e.b, e.n, e.t / 2), on = e.id === wallId
         return (
           <g key={e.id} role="button" tabIndex={0} aria-pressed={on} aria-label={`${e.room.name}, ściana ${String.fromCharCode(65 + e.i)}, ${cm(e.len)}`} onClick={() => onPick(e.id)} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onPick(e.id) } }} onPointerEnter={() => setHot(e.id)} onPointerLeave={() => setHot(undefined)}>

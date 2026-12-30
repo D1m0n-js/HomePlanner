@@ -10,7 +10,7 @@ import { useThumb } from './thumbs'
 type Tab = 'rooms' | 'openings' | 'items'
 const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l')
 
-export function Catalog({ onNewRoom, onCustom, onKitchen }: { onNewRoom: (t?: RoomType) => void; onCustom: () => void; onKitchen: () => void }) {
+export function Catalog({ onNewRoom, onCustom, onKitchen, onHall }: { onNewRoom: (t?: RoomType) => void; onCustom: () => void; onKitchen: () => void; onHall: () => void }) {
   const [tab, setTab] = useState<Tab>('items')
   return (
     <aside className="left">
@@ -19,7 +19,7 @@ export function Catalog({ onNewRoom, onCustom, onKitchen }: { onNewRoom: (t?: Ro
       </div>
       {tab === 'rooms' && <RoomsTab onNew={onNewRoom} />}
       {tab === 'openings' && <OpeningsTab />}
-      {tab === 'items' && <ItemsTab onCustom={onCustom} onKitchen={onKitchen} />}
+      {tab === 'items' && <ItemsTab onCustom={onCustom} onKitchen={onKitchen} onHall={onHall} />}
     </aside>
   )
 }
@@ -97,7 +97,7 @@ const SUBS: Partial<Record<Category, [string, string[]][]>> = {
 const INST: Record<string, string> = { '#e09a00': 'inst:e', '#1f7fc4': 'inst:w', '#7a5a3c': 'inst:w', '#6b56c9': 'inst:t', '#5f7a77': 'inst:h', '#d24a35': 'inst:h' }
 
 type Brand = 'all' | 'ikea' | 'std' | 'own'
-function ItemsTab({ onCustom, onKitchen }: { onCustom: () => void; onKitchen: () => void }) {
+function ItemsTab({ onCustom, onKitchen, onHall }: { onCustom: () => void; onKitchen: () => void; onHall: () => void }) {
   const [cat, setCat] = useState<Category>('living'), [brand, setBrand] = useState<Brand>('all'), [q, setQ] = useState(''), [sub, setSub] = useState('')
   const own = useStore((s) => s.library.items), remove = useStore((s) => s.removeFromLibrary)
   const subs = SUBS[cat]
@@ -116,6 +116,7 @@ function ItemsTab({ onCustom, onKitchen }: { onCustom: () => void; onKitchen: ()
       </div>
       <div className="scroll pad">
         {brand !== 'own' && !q && cat === 'kitchen' && <button className="btn primary wide top0" onClick={onKitchen}><Icon n="kitchen" />Kreator kuchni</button>}
+        {brand !== 'own' && !q && cat === 'storage' && <button className="btn primary wide top0" onClick={onHall}><Icon n="hall" />Kreator przedpokoju</button>}
         {brand !== 'own' && !q && cat === 'inst' && <p className="hint small top0">Punkty mają znaki na rzucie 2D i osobną stronę w dokumentacji PDF. Wysokość i odległość od narożnika zmienisz po zaznaczeniu.</p>}
         {brand === 'own' && <button className="btn primary wide" onClick={onCustom}><Icon n="plus" />Dodaj własny mebel</button>}
         {brand === 'own' && !own.length && <p className="hint">Wczytaj model 3D (GLB, OBJ, STL) albo zbuduj mebel na wymiar z gotowej bryły. Trafi tutaj i będzie dostępny we wszystkich projektach.</p>}

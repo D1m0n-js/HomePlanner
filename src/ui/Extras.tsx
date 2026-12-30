@@ -91,12 +91,12 @@ export function VariantsSection({ p, onCompare }: { p: Project; onCompare: () =>
 
 export function MultiPanel({ ids, p, onKitchen }: { ids: string[]; p: Project; onKitchen: (group: string) => void }) {
   const { rotateItems, alignItems, duplicate, remove, set, commit } = useStore.getState(), list = p.items.filter((i) => ids.includes(i.id)), sum = list.reduce((s, i) => s + (i.price ?? 0), 0)
-  const groups = [...new Set(list.map((i) => i.group))], kitchen = groups.length === 1 && groups[0] && p.kitchens?.[groups[0]] ? groups[0] : undefined
+  const groups = [...new Set(list.map((i) => i.group))], kitchen = groups.length === 1 && groups[0] && (p.kitchens?.[groups[0]] || p.halls?.[groups[0]]) ? groups[0] : undefined, hall = !!kitchen && !!p.halls?.[kitchen]
   const A = ({ how, n, l }: { how: Parameters<typeof alignItems>[1]; n: string; l: string }) => <button className="ic" title={l} aria-label={l} onClick={() => alignItems(ids, how)}><Icon n={n} /></button>
   return (
     <>
-      <header className="head"><small>{kitchen ? 'Zabudowa kuchenna' : 'Zaznaczono'}</small><h2>{list.length} elementów</h2><div className="acts"><button className="ic" title="Obróć razem o 90° (R)" aria-label="Obróć" onClick={() => rotateItems(ids, Math.PI / 2)}><Icon n="rotate" /></button><button className="ic" title="Duplikuj (Ctrl/⌘+D)" aria-label="Duplikuj" onClick={duplicate}><Icon n="copy" /></button><button className="ic danger" title="Usuń (Delete)" aria-label="Usuń" onClick={remove}><Icon n="trash" /></button></div></header>
-      {kitchen && <Section title="Kreator kuchni"><button className="btn primary wide" onClick={() => onKitchen(kitchen)}>Edytuj układ w kreatorze</button><p className="hint small">Kreator zbuduje zabudowę od nowa, więc ręczne przesunięcia szafek przepadną.</p></Section>}
+      <header className="head"><small>{hall ? 'Zabudowa przedpokoju' : kitchen ? 'Zabudowa kuchenna' : 'Zaznaczono'}</small><h2>{list.length} elementów</h2><div className="acts"><button className="ic" title="Obróć razem o 90° (R)" aria-label="Obróć" onClick={() => rotateItems(ids, Math.PI / 2)}><Icon n="rotate" /></button><button className="ic" title="Duplikuj (Ctrl/⌘+D)" aria-label="Duplikuj" onClick={duplicate}><Icon n="copy" /></button><button className="ic danger" title="Usuń (Delete)" aria-label="Usuń" onClick={remove}><Icon n="trash" /></button></div></header>
+      {kitchen && <Section title={hall ? 'Kreator przedpokoju' : 'Kreator kuchni'}><button className="btn primary wide" onClick={() => onKitchen(kitchen)}>Edytuj układ w kreatorze</button><p className="hint small">Kreator zbuduje zabudowę od nowa, więc ręczne przesunięcia szafek przepadną.</p></Section>}
       <Section title="Wyrównaj" extra={sum > 0 && <span className="sum">{zl(sum)}</span>}>
         <div className="icons"><A how="x0" n="al" l="Do lewej" /><A how="x" n="ac" l="Do środka w poziomie" /><A how="x1" n="ar" l="Do prawej" /><A how="z0" n="at" l="Do górnej krawędzi rzutu" /><A how="z" n="am" l="Do środka w pionie" /><A how="z1" n="ab" l="Do dolnej krawędzi rzutu" /></div>
         {list.length > 2 && <div className="row2"><button className="btn" onClick={() => alignItems(ids, 'dx')}>Równe odstępy ↔</button><button className="btn" onClick={() => alignItems(ids, 'dz')}>Równe odstępy ↕</button></div>}
@@ -109,8 +109,8 @@ export function MultiPanel({ ids, p, onKitchen }: { ids: string[]; p: Project; o
 }
 
 export function GroupSection({ group, p, onKitchen }: { group: string; p: Project; onKitchen: (group: string) => void }) {
-  const { set } = useStore.getState()
-  return <Section title="Zabudowa kuchenna"><div className="row2"><button className="btn" onClick={() => set({ sel: pickItems(p.items.filter((i) => i.group === group).map((i) => i.id)) })}>Zaznacz całą</button>{p.kitchens?.[group] && <button className="btn" onClick={() => onKitchen(group)}>Kreator</button>}</div></Section>
+  const { set } = useStore.getState(), hall = !!p.halls?.[group]
+  return <Section title={hall ? 'Zabudowa przedpokoju' : p.kitchens?.[group] ? 'Zabudowa kuchenna' : 'Zabudowa'}><div className="row2"><button className="btn" onClick={() => set({ sel: pickItems(p.items.filter((i) => i.group === group).map((i) => i.id)) })}>Zaznacz całą</button>{(p.kitchens?.[group] || hall) && <button className="btn" onClick={() => onKitchen(group)}>Kreator</button>}</div></Section>
 }
 
 /** Wysokość i odległości punktu instalacji od narożników ściany. */

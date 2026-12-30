@@ -156,7 +156,7 @@ function frontPanel(b: B, k: string, x: number, y: number, w: number, h: number,
     for (const s of [-1, 1]) b.box('front', f, fh, t, x + (s * (fw - f)) / 2, yb, zc)
     for (const yy of [yb, yb + fh - f]) b.box('front', fw - 2 * f, f, t, x, yy, zc)
     b.box('glass', fw - 2 * f, fh - 2 * f, 0.004, x, yb + f, zc)
-  } else if (p.style === 'shaker' && fh > 0.16 && fw > 0.16) {
+  } else if (p.style === 'shaker' && k !== 'z' && fh > 0.16 && fw > 0.16) {
     const f = Math.min(0.065, fh * 0.28)
     b.box('front', fw, fh, t * 0.55, x, yb, z + t * 0.28)
     for (const s of [-1, 1]) b.box('front', f, fh, t, x + (s * (fw - f)) / 2, yb, zc)
@@ -276,6 +276,32 @@ export const GENS: Record<string, Gen> = {
       b.box('body', w, h, 0.02, 0, 0, -d / 2 + 0.01, 0.003)
       const n = Math.max(2, Math.round(w / 0.14))
       for (let i = 0; i < n; i++) { const x = -w / 2 + ((i + 0.5) * w) / n; b.tube('handle', [[x, h * 0.6, -d / 2 + 0.02], [x, h * 0.35, d / 2 - 0.02], [x, h * 0.7, d / 2 - 0.008]], 0.006) }
+    },
+  },
+  hallseat: {
+    label: 'Siedzisko', slots: { body: ['Korpus', WHITE, 'matte'], front: ['Fronty', WHITE, 'matte'], fabric: ['Poduszka', FAB, 'fabric'], handle: HANDLE },
+    build(b, w, d, h, p) {
+      const pad = 0.055, pl = 0.06, ch = h - pad - pl
+      b.box('body', w - 0.01, pl, d - 0.06, 0, 0, -0.01)
+      carcass(b, w, d, pl, ch, p)
+      const n = Math.max(1, Math.round(w / 1.3)), cw = w / n
+      for (let i = 0; i < n; i++) b.box('fabric', cw - 0.012, pad, d - 0.01, -w / 2 + (i + 0.5) * cw, h - pad, 0, 0.022)
+    },
+  },
+  wallpanel: {
+    label: 'Panel ścienny', slots: { body: ['Panel', OAK, 'matte'], handle: ['Haczyki', '#2b2d2f', 'metal'] },
+    build(b, w, d, h, p) {
+      // płyta przy ścianie, a przed nią haczyki; hooks – wysokość listwy z haczykami od dołu panelu
+      const z = -d / 2, kind = p.kind ?? 'flat', face = kind === 'flat' ? 0.018 : 0.032
+      if (kind === 'slats') { b.box('dark', w, h, 0.01, 0, 0, z + 0.005); const n = Math.max(2, Math.round(w / 0.045)), s = w / n; for (let i = 0; i < n; i++) b.box('body', s * 0.62, h, 0.022, -w / 2 + (i + 0.5) * s, 0, z + 0.021, 0.002) }
+      else if (kind === 'soft') { const nx = Math.max(1, Math.round(w / 0.3)), ny = Math.max(1, Math.round(h / 0.3)); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) b.box('body', w / nx - 0.003, h / ny - 0.003, 0.032, -w / 2 + ((i + 0.5) * w) / nx, (j * h) / ny, z + 0.016, 0.012) }
+      else b.box('body', w, h, 0.018, 0, 0, z + 0.009, 0.002)
+      if (p.hooks) {
+        const y = Math.min(p.hooks, h - 0.12), n = Math.max(2, Math.round(w / 0.17))
+        b.box('handle', w - 0.1, 0.03, 0.008, 0, y, z + face + 0.004, 0.002)
+        for (let i = 0; i < n; i++) { const x = -(w - 0.1) / 2 + ((i + 0.5) * (w - 0.1)) / n; b.tube('handle', [[x, y + 0.01, z + face + 0.006], [x, y - 0.03, d / 2 - 0.022], [x, y + 0.03, d / 2 - 0.008]], 0.006) }
+      }
+      if (p.lit) { b.box('bulb', w - 0.08, 0.008, 0.012, 0, h - 0.01, z + face + 0.012); b.lights.push({ p: [0, h - 0.08, d / 2 + 0.08], power: 0.7 }) }
     },
   },
   coatrack: {

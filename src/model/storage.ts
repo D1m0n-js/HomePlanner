@@ -75,6 +75,7 @@ function extras(p: any): Partial<Project> {
     north: isNum(p.north) ? p.north : undefined,
     cost: c && [c.waste, c.coats, c.cover].every(isNum) && c.cover > 0 && c.prices && Object.values(c.prices).every(isNum) ? c : undefined,
     kitchens: p.kitchens && typeof p.kitchens === 'object' ? p.kitchens : undefined,
+    halls: p.halls && typeof p.halls === 'object' ? p.halls : undefined,
     variants: hasActive ? variants.map((v: any) => ({ id: v.id, name: String(v.name ?? 'Wariant'), ...(v.id === p.variant ? {} : { data: { ...v.data, measures: Array.isArray(v.data.measures) ? v.data.measures : [], exterior: v.data.exterior ?? '#e9e8e4' } }) })) : undefined,
     variant: hasActive ? p.variant : undefined,
   }

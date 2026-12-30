@@ -12,7 +12,7 @@ type Row = 0 | 1 | 2
 const ROWS: [string, string][] = [['0', 'Dolne'], ['1', 'Wiszące'], ['2', 'Drugi rząd']]
 const SPLASH = ['tex:metro-white', 'tex:slab-carrara', 'tex:slab-calacatta', 'tex:slab-conglomerate', 'tex:slab-granite-black', '#f1f0ec', '#8d8f90', '#2f4d44', '#1d1f21', 'wood:#c9a477']
 const ARM: Record<Arm, string> = { main: 'Ściana główna', left: 'Lewe ramię', right: 'Prawe ramię' }
-const FRONTS = ['#f4f4f1', '#e8e2d4', '#cfd3d1', '#8f9b97', '#4a5a57', '#2f4d44', '#3d4f63', '#26282a', '#d8b9a8', 'wood:#dcc097', 'wood:#c9a477', 'wood:#7a5338']
+export const FRONTS = ['#f4f4f1', '#e8e2d4', '#cfd3d1', '#8f9b97', '#4a5a57', '#2f4d44', '#3d4f63', '#26282a', '#d8b9a8', 'wood:#dcc097', 'wood:#c9a477', 'wood:#7a5338']
 
 export function KitchenDialog({ group, wallId, onClose }: { group?: string; wallId?: string; onClose: () => void }) {
   const p = useStore((s) => s.project), build = useStore((s) => s.buildKitchen)
@@ -121,7 +121,7 @@ export function KitchenDialog({ group, wallId, onClose }: { group?: string; wall
   )
 }
 
-const swap = <T,>(a: T[], i: number, j: number) => { const b = [...a]; [b[i], b[j]] = [b[j], b[i]]; return b }
+export const swap = <T,>(a: T[], i: number, j: number) => { const b = [...a]; [b[i], b[j]] = [b[j], b[i]]; return b }
 
 /** Układ automatyczny z zachowaniem wybranej ściany, kształtu i kolorów. */
 function plan(p: Project, k: Kitchen, o: AutoOpts): Kitchen {
@@ -143,9 +143,9 @@ function plan(p: Project, k: Kitchen, o: AutoOpts): Kitchen {
 }
 
 /** Strona zawiasów; drzwi otwierają się od przeciwnej strony. */
-const Hinge = ({ value, onChange }: { value?: 'l' | 'r'; onChange: (v: 'l' | 'r') => void }) => <div className="hinge"><span>Zawiasy</span><Seg label="Strona zawiasów" value={value ?? 'l'} onChange={onChange} options={[['l', 'Z lewej'], ['r', 'Z prawej']]} /></div>
+export const Hinge = ({ value, onChange }: { value?: 'l' | 'r'; onChange: (v: 'l' | 'r') => void }) => <div className="hinge"><span>Zawiasy</span><Seg label="Strona zawiasów" value={value ?? 'l'} onChange={onChange} options={[['l', 'Z lewej'], ['r', 'Z prawej']]} /></div>
 
-const fill = (c: string) => (c.startsWith('wood:') ? c.slice(5) : c.startsWith('tex:') ? '#cfcfca' : c)
+export const fill = (c: string) => (c.startsWith('wood:') ? c.slice(5) : c.startsWith('tex:') ? '#cfcfca' : c)
 
 /** Widok ściany na wprost: moduły, blat, oba rzędy szafek wiszących, okna i drzwi. */
 function Elevation({ p, k, arm, row, at, onPick }: { p: Project; k: Kitchen; arm: Arm; row: Row; at: number; onPick: (row: Row, i: number) => void }) {

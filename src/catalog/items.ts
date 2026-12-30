@@ -293,6 +293,16 @@ S('k-tall', 'Szafka wysoka', 'spiżarniana', 'kitchen', 'kitchen', [[40, 60, 217
 S('k-tallo', 'Słupek', 'na piekarnik i mikrofalę', 'kitchen', 'kitchen', [[60, 60, 217]], { noTop: true, layout: 'l*2,m*1.1,v*1.7,d*1.8', handleMid: true })
 S('k-tallf', 'Lodówka', 'w zabudowie', 'kitchen', 'kitchen', [[60, 60, 217]], { noTop: true, layout: 'l*1.8,l', handleMid: true })
 S('k-splash', 'Panel ścienny', 'nad blat', 'kitchen', 'splash', [[180, 0.8, 55]], {}, { mount: 'wall', elev: 90, c: { top: '#f1f0ec' } })
+S('h-ward', 'Szafa', 'do zabudowy', 'storage', 'cabinet', [[90, 60, 210], [60, 60, 210]], { layout: 'D', legs: 0.06, plinth: true })
+S('h-slide', 'Szafa przesuwna', 'do zabudowy', 'storage', 'cabinet', [[180, 60, 210]], { layout: 'l|z', handle: 'none', legs: 0.06, plinth: true })
+S('h-open', 'Regał', 'do zabudowy', 'storage', 'cabinet', [[40, 60, 210], [40, 35, 210]], { layout: 'o,o,o,o,o,o', legs: 0.06, plinth: true })
+S('h-shoe', 'Szafka na buty', 'uchylna, płytka', 'storage', 'cabinet', [[70, 30, 105], [70, 20, 105]], { layout: 'd,d,d', legs: 0.06, plinth: true, top: 0.02 })
+S('h-chest', 'Komoda', 'do przedpokoju', 'storage', 'cabinet', [[80, 45, 85]], { layout: 'd,d,d', legs: 0.06, plinth: true, top: 0.02 })
+S('h-top', 'Nadstawka', 'na szafę, pod sufit', 'storage', 'cabinet', [[90, 60, 45]], { layout: 'D', handleLow: true }, { mount: 'wall', elev: 211 })
+S('h-seat', 'Siedzisko', 'z poduszką i schowkiem', 'storage', 'hallseat', [[100, 45, 47], [120, 45, 47]], { layout: 'd' })
+S('h-panel', 'Panel ścienny', 'z wieszakiem', 'storage', 'wallpanel', [[100, 11, 160]], { kind: 'slats', hooks: 1.2 }, { mount: 'wall', elev: 47 })
+S('h-panel-led', 'Panel ścienny', 'z wieszakiem i światłem', 'storage', 'wallpanel', [[100, 11, 160]], { kind: 'slats', hooks: 1.2, lit: true }, { mount: 'wall', elev: 47 })
+S('h-filler', 'Blenda', 'do zabudowy', 'storage', 'kitchen', [[5, 60, 210]], { filler: true, noTop: true })
 S('k-filler', 'Blenda', 'maskująca', 'kitchen', 'kitchen', [[5, 60, 90]], { filler: true })
 // instalacje: sym = oznaczenie na rzucie, col = kolor grupy
 const E = '#e09a00', T = '#6b56c9', H2O = '#1f7fc4', KAN = '#7a5a3c', AIR = '#5f7a77', GAS = '#d24a35'
@@ -359,7 +369,7 @@ export function hingeOf(it: Pick<Item, 'ref' | 'p'>): 'l' | 'r' | null {
   return p.hinge ?? (/r/.test(lay) || (/g/.test(lay) && !p.gl) ? 'r' : 'l')
 }
 
-export const canLight = (ref: string) => ['lamp', 'hood', 'mirror'].includes(resolve(ref).gen)
+export const canLight = (ref: string) => ['lamp', 'hood', 'mirror'].includes(resolve(ref).gen) || (resolve(ref).gen === 'wallpanel' && !!resolve(ref).p.lit)
 
 /** Palety podpowiadane w inspektorze zależnie od materiału. */
 export const SWATCHES = {

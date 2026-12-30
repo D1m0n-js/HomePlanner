@@ -13,12 +13,13 @@ import { Catalog } from './ui/Catalog'
 import { CustomDialog, ProjectsDialog, RoomDialog, TextureDialog } from './ui/dialogs'
 import { CalibBox, loadUnderlay } from './ui/Extras'
 import { Inspector } from './ui/Inspector'
+import { HallDialog } from './ui/HallDialog'
 import { KitchenDialog } from './ui/KitchenDialog'
 import { CompareDialog, CostDialog, DocsDialog, RenderDialog, ShareDialog } from './ui/Reports'
 import { Compass } from './ui/Surroundings'
 import { watchIssues } from './ui/useIssues'
 
-type Dlg = { k: 'room'; type?: RoomType; wallId?: string } | { k: 'texture'; use: (id: string) => void } | { k: 'kitchen'; group?: string; wallId?: string } | { k: 'custom' | 'projects' | 'cost' | 'docs' | 'share' | 'compare' | 'render' } | null
+type Dlg = { k: 'room'; type?: RoomType; wallId?: string } | { k: 'texture'; use: (id: string) => void } | { k: 'kitchen' | 'hall'; group?: string; wallId?: string } | { k: 'custom' | 'projects' | 'cost' | 'docs' | 'share' | 'compare' | 'render' } | null
 
 export function App() {
   const s = useStore(), [dlg, setDlg] = useState<Dlg>(null), file = useRef<HTMLInputElement>(null)
@@ -88,7 +89,7 @@ export function App() {
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = '' }} />
       </header>
 
-      <Catalog onNewRoom={(type) => setDlg({ k: 'room', type })} onCustom={() => setDlg({ k: 'custom' })} onKitchen={() => setDlg({ k: 'kitchen' })} />
+      <Catalog onNewRoom={(type) => setDlg({ k: 'room', type })} onCustom={() => setDlg({ k: 'custom' })} onKitchen={() => setDlg({ k: 'kitchen' })} onHall={() => setDlg({ k: 'hall' })} />
 
       <main className={'stage' + (s.tool !== 'select' || s.placing ? ' cross' : '')}>
         <Scene />
@@ -121,12 +122,13 @@ export function App() {
         {s.toast && <p key={s.toast.n} className={'toast' + (s.toast.bad ? ' bad' : '')} role="alert">{s.toast.text}</p>}
       </main>
 
-      <Inspector onNewRoom={(type, wallId) => setDlg({ k: 'room', type, wallId })} onTexture={(use) => setDlg({ k: 'texture', use })} onKitchen={(group, wallId) => setDlg({ k: 'kitchen', group, wallId })} onCompare={() => setDlg({ k: 'compare' })} />
+      <Inspector onNewRoom={(type, wallId) => setDlg({ k: 'room', type, wallId })} onTexture={(use) => setDlg({ k: 'texture', use })} onKitchen={(group, wallId) => setDlg({ k: group && useStore.getState().project.halls?.[group] ? 'hall' : 'kitchen', group, wallId })} onHall={(wallId) => setDlg({ k: 'hall', wallId })} onCompare={() => setDlg({ k: 'compare' })} />
 
       {dlg?.k === 'room' && <RoomDialog type={dlg.type} wallId={dlg.wallId} onClose={() => setDlg(null)} onAdded={() => requestAnimationFrame(() => stage.fit?.())} />}
       {dlg?.k === 'custom' && <CustomDialog onClose={() => setDlg(null)} />}
       {dlg?.k === 'texture' && <TextureDialog onAdded={dlg.use} onClose={() => setDlg(null)} />}
       {dlg?.k === 'projects' && <ProjectsDialog demo={demoProject} onClose={() => setDlg(null)} />}
+      {dlg?.k === 'hall' && <HallDialog group={dlg.group} wallId={dlg.wallId} onClose={() => setDlg(null)} />}
       {dlg?.k === 'kitchen' && <KitchenDialog group={dlg.group} wallId={dlg.wallId} onClose={() => setDlg(null)} />}
       {dlg?.k === 'cost' && <CostDialog onClose={() => setDlg(null)} />}
       {dlg?.k === 'docs' && <DocsDialog onClose={() => setDlg(null)} />}

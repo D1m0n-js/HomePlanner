@@ -15,7 +15,7 @@ import { Icon, Num, Section, Seg, soft, Swatches, swatchStyle, Text } from './bi
 const paintNames = Object.fromEntries(PAINTS.map(([n, c]) => [c, n])), paintList = PAINTS.map(([, c]) => c)
 const wallName = (i: number) => 'Ściana ' + String.fromCharCode(65 + (i % 26))
 
-export function Inspector({ onNewRoom, onTexture, onKitchen, onCompare }: { onKitchen: (group?: string, wallId?: string) => void; onCompare: () => void; onNewRoom: (t?: RoomType, wallId?: string) => void; onTexture: (use: (id: string) => void) => void }) {
+export function Inspector({ onNewRoom, onTexture, onKitchen, onHall, onCompare }: { onHall: (wallId: string) => void; onKitchen: (group?: string, wallId?: string) => void; onCompare: () => void; onNewRoom: (t?: RoomType, wallId?: string) => void; onTexture: (use: (id: string) => void) => void }) {
   const p = useStore((s) => s.project), sel = useStore((s) => s.sel)
   useStore((s) => s.library)
   const room = sel?.kind === 'room' ? p.rooms.find((r) => r.id === sel.id) : undefined
@@ -26,7 +26,7 @@ export function Inspector({ onNewRoom, onTexture, onKitchen, onCompare }: { onKi
   return (
     <aside className="right">
       <div className="scroll">
-        {sel?.more?.length ? <MultiPanel ids={selItems(sel)} p={p} onKitchen={onKitchen} /> : room ? <RoomPanel key={room.id} room={room} p={p} onTexture={onTexture} /> : edge ? <WallPanel key={edge.id} e={edge} p={p} onNewRoom={onNewRoom} onTexture={onTexture} onKitchen={onKitchen} /> : op ? <OpeningPanel key={op.id} o={op} p={p} /> : it ? <ItemPanel key={it.id} it={it} p={p} onKitchen={onKitchen} /> : me ? (
+        {sel?.more?.length ? <MultiPanel ids={selItems(sel)} p={p} onKitchen={onKitchen} /> : room ? <RoomPanel key={room.id} room={room} p={p} onTexture={onTexture} /> : edge ? <WallPanel key={edge.id} e={edge} p={p} onNewRoom={onNewRoom} onTexture={onTexture} onKitchen={onKitchen} onHall={onHall} /> : op ? <OpeningPanel key={op.id} o={op} p={p} /> : it ? <ItemPanel key={it.id} it={it} p={p} onKitchen={onKitchen} /> : me ? (
           <><Head kind="Pomiar" title={cm(len3(me.a, me.b))} actions={<Del />} /><Section title="Składowe"><dl className="facts"><dt>Poziomo</dt><dd>{cm(Math.hypot(me.a[0] - me.b[0], me.a[2] - me.b[2]))}</dd><dt>Pionowo</dt><dd>{cm(Math.abs(me.a[1] - me.b[1]))}</dd></dl></Section></>
         ) : <ProjectPanel p={p} onNewRoom={() => onNewRoom()} onCompare={onCompare} />}
       </div>
@@ -199,7 +199,7 @@ function SkirtSection({ room, p, edit, onTexture }: { room: Room; p: Project; ed
   )
 }
 
-function WallPanel({ e, p, onNewRoom, onTexture, onKitchen }: { onKitchen: (group?: string, wallId?: string) => void; e: g.Edge; p: Project; onNewRoom: (t?: RoomType, wallId?: string) => void; onTexture: (use: (id: string) => void) => void }) {
+function WallPanel({ e, p, onNewRoom, onTexture, onKitchen, onHall }: { onHall: (wallId: string) => void; onKitchen: (group?: string, wallId?: string) => void; e: g.Edge; p: Project; onNewRoom: (t?: RoomType, wallId?: string) => void; onTexture: (use: (id: string) => void) => void }) {
   const { set, commit, setThickness, setWallHeight, setWallLength, splitWall } = useStore.getState(), wall = e.room.corners[e.i].wall
   const all = g.allEdges(p), sh = g.sharedWith(all, e), area = g.wallArea(p.openings, all, e), top = g.wallTop(all, e)
   const edit = (fn: (f: Finish) => void, k: string) => soft(k, (d) => { for (const r of d.rooms) for (const c of r.corners) if (c.wall.id === wall.id) { c.wall.finish ??= { ...r.wallFinish }; fn(c.wall.finish) } })
@@ -215,6 +215,7 @@ function WallPanel({ e, p, onNewRoom, onTexture, onKitchen }: { onKitchen: (grou
       <Section title="Wstaw w tę ścianę">
         <div className="row2"><button className="btn" onClick={() => set({ placing: { kind: 'opening', type: 'door' }, sel: null })}><Icon n="door" />Drzwi</button><button className="btn" onClick={() => set({ placing: { kind: 'opening', type: 'win-2' }, sel: null })}><Icon n="window" />Okno</button></div>
         <button className="btn wide" onClick={() => onKitchen(undefined, e.id)}><Icon n="kitchen" />Zabudowa kuchenna</button>
+        <button className="btn wide" onClick={() => onHall(e.id)}><Icon n="hall" />Zabudowa przedpokoju</button>
       </Section>
       <Section title="Wykończenie tej ściany">
         <FinishEditor k={e.id} f={wall.finish ?? e.room.wallFinish} height={top} onTexture={onTexture} onChange={edit} />

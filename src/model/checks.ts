@@ -9,12 +9,12 @@ import type { Item, Opening, Project, Room, Vec2 } from './types'
 export interface Issue { id: string; bad: boolean; text: string; items: string[]; opening?: string; room?: string; at: Vec2 }
 
 /** Elementy, które mogą zajmować to samo miejsce co inne. */
-const LOOSE = new Set(['rug', 'curtain', 'blind', 'picture', 'inst', 'drain', 'faucet', 'showerset', 'bathacc', 'splash'])
+const LOOSE = new Set(['rug', 'curtain', 'blind', 'picture', 'inst', 'drain', 'faucet', 'showerset', 'bathacc', 'splash', 'wallpanel'])
 const SEATS = new Set(['chair', 'shell', 'officechair', 'pouf'])
 const TABLES = new Set(['table', 'desk', 'island', 'worktop'])
 const HOLDERS = new Set(['shelf', 'cabinet', 'wallshelf', 'hooks', 'clothesrail'])
 /** Wolne miejsce potrzebne z przodu, w metrach. */
-const FRONT: Record<string, number> = { cabinet: 0.5, kitchen: 0.6, fridge: 0.6, cooker: 0.6, washer: 0.5, wc: 0.45, bidet: 0.45, vanity: 0.5, washbasin: 0.5, shower: 0.5 }
+const FRONT: Record<string, number> = { cabinet: 0.5, hallseat: 0.5, kitchen: 0.6, fridge: 0.6, cooker: 0.6, washer: 0.5, wc: 0.45, bidet: 0.45, vanity: 0.5, washbasin: 0.5, shower: 0.5 }
 
 const quad = (it: Item, x0: number, x1: number, z0: number, z1: number): Vec2[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => g.rotatePt({ x: it.x + x, z: it.z + z }, it, it.rot))
 
@@ -39,7 +39,7 @@ const hits = (a: Vec2[][], b: Vec2[][], min = 1e-4) => a.some((p) => b.some((q) 
 const mid = (a: Vec2, b: Vec2): Vec2 => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 })
 
 /** Pole ruchu skrzydeł (albo miejsce, w które odsuwa się skrzydło przesuwne). */
-function doorZone(p: Project, edges: g.Edge[], o: Opening): Vec2[][] {
+export function doorZone(p: Project, edges: g.Edge[], o: Opening): Vec2[][] {
   const e = g.findEdge(p, o.wallId), t = openingType(o.type)
   if (!e || t.kind !== 'door') return []
   const th = g.thicknessAt(edges, e, o.offset), s = o.swing === 'in' ? 1 : -1

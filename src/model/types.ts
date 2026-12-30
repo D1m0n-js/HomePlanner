@@ -106,6 +106,32 @@ export interface Measure { id: string; a: P3; b: P3 }
 /** Obraz planu pod rzutem 2D. x, z – środek, w – szerokość w metrach. */
 export interface Underlay { data: string; ratio: number; x: number; z: number; w: number; rot: number; opacity: number; visible: boolean; locked: boolean }
 
+export type HallKind = 'ward' | 'slide' | 'shelf' | 'seat' | 'shoe' | 'chest' | 'filler' | 'gap'
+export type HallOver = 'hooks' | 'mirror' | 'panel' | 'none'
+export type HallTop = 'door' | 'lift' | 'open' | 'none'
+/** Moduł zabudowy przedpokoju. Brak pola = wartość domyślna dla rodzaju albo całej zabudowy. */
+export interface HallMod { t: HallKind; w: number; d?: number; look?: string; over?: HallOver; top?: HallTop; hinge?: 'l' | 'r' }
+/** Zabudowa przedpokoju: `h` – wysokość szaf, `top` – nadstawki nad nimi. Wymiary w metrach. */
+export interface Hall {
+  wallId: string
+  from: number
+  mods: HallMod[]
+  h: number
+  d: number
+  top: HallTop
+  topH?: number
+  front: string
+  body: string
+  frontTop?: string
+  panel: string
+  panelStyle: 'slats' | 'flat' | 'soft'
+  fabric: string
+  metal: string
+  handle: 'bar' | 'knob' | 'groove' | 'none'
+  style?: 'flat' | 'shaker'
+  led?: boolean
+}
+
 /** Widok za oknem. `image` – zdjęcie użytkownika osadzone w projekcie, `level` – piętro, `rot` – obrót tła w stopniach. */
 export interface Outside { bg: 'none' | 'city' | 'estate' | 'forest' | 'mountains' | 'sea' | 'photo'; image?: string; full?: boolean; rot: number; level: number }
 
@@ -152,7 +178,7 @@ export interface Kitchen {
 export interface CostSettings { prices: Record<string, number>; waste: number; coats: number; cover: number }
 
 /** Część projektu, która różni się między wariantami. */
-export type VariantData = Pick<Project, 'rooms' | 'openings' | 'items' | 'measures' | 'exterior' | 'kitchens'>
+export type VariantData = Pick<Project, 'rooms' | 'openings' | 'items' | 'measures' | 'exterior' | 'kitchens' | 'halls'>
 /** Aktywny wariant nie ma `data` – jego zawartość leży bezpośrednio w projekcie. */
 export interface Variant { id: string; name: string; data?: VariantData }
 
@@ -171,6 +197,8 @@ export interface Project {
   /** północ w stopniach od góry rzutu, zgodnie z ruchem wskazówek zegara */
   north?: number
   kitchens?: Record<string, Kitchen>
+  /** zabudowy przedpokoju, klucz jak wyżej */
+  halls?: Record<string, Hall>
   cost?: CostSettings
   variants?: Variant[]
   variant?: string
