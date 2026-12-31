@@ -22,7 +22,7 @@ Format pliku ma nadal `version: 1`. Pola dodane po 1.0.0 są opcjonalne, a ident
 
 ## Meble IKEA
 
-Bryły są uproszczone i rysowane w kodzie według wymiarów produktów. To nie są oryginalne modele IKEA (firma nie udostępnia publicznego API). Przed zakupem sprawdź wymiary na ikea.pl.
+Bryły są uproszczone i rysowane w kodzie według wymiarów produktów. To nie są oryginalne modele IKEA (firma nie udostępnia publicznego API). Warianty (wymiary, fronty, kolory, układy korpusów) są opisane w `src/catalog/variants.ts`. Przed zakupem sprawdź wymiary na ikea.pl.
 Dokładny model można dodać samemu: Meble → Moje → Dodaj własny mebel (GLB, glTF, OBJ, STL).
 
 ## Kod
