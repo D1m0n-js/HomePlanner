@@ -109,8 +109,10 @@ export interface Underlay { data: string; ratio: number; x: number; z: number; w
 export type HallKind = 'ward' | 'slide' | 'shelf' | 'seat' | 'shoe' | 'chest' | 'filler' | 'gap'
 export type HallOver = 'hooks' | 'mirror' | 'panel' | 'none'
 export type HallTop = 'door' | 'lift' | 'open' | 'none'
-/** Moduł zabudowy przedpokoju. Brak pola = wartość domyślna dla rodzaju albo całej zabudowy. */
-export interface HallMod { t: HallKind; w: number; d?: number; look?: string; over?: HallOver; top?: HallTop; hinge?: 'l' | 'r' }
+/** Front jednego poziomu szafy; join – przedłużenie poziomu niżej. */
+export type HallFront = 'door' | 'drawer' | 'mirror' | 'glass' | 'lift' | 'shelf' | 'rail' | 'join'
+/** Moduł zabudowy przedpokoju. `lv` – fronty poziomów od dołu, `hi` – szafka na górnym poziomie nad panelem. Brak pola = wartość domyślna dla rodzaju albo całej zabudowy. */
+export interface HallMod { t: HallKind; w: number; d?: number; look?: string; over?: HallOver; top?: HallTop; hinge?: 'l' | 'r'; lv?: (HallFront | undefined)[]; hi?: HallTop }
 /** Zabudowa przedpokoju: `h` – wysokość szaf, `top` – nadstawki nad nimi. Wymiary w metrach. */
 export interface Hall {
   wallId: string
@@ -120,6 +122,8 @@ export interface Hall {
   d: number
   top: HallTop
   topH?: number
+  /** wysokości dolnych poziomów szafy (bez najwyższego); brak = szafa na całą wysokość */
+  levels?: number[]
   front: string
   body: string
   frontTop?: string

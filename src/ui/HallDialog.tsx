@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { SWATCHES } from '../catalog/items'
 import * as g from '../model/geometry'
-import { defaultHall, depthOf, entryLeft, goodDepth, HALL_MODS, HALL_OVERS, HALL_TOPS, hallEnd, hallHinge, hallLayout, hallLevels, hallSpan, hallStretch, hallSum, hallWarnings, lookOf, lowOf, overOf, slideLayout, topOf, type HallOpts } from '../model/hall'
+import { defaultHall, defaultLevels, depthOf, entryLeft, frontOf, goodDepth, HALL_FRONTS, HALL_MODS, HALL_OVERS, HALL_TOPS, hallEnd, hallHinge, hallLayout, hallLevels, hallSpan, hallStretch, hallSum, hallWarnings, hiEdge, LEVEL_NAMES, levelEdges, lookOf, lowOf, overOf, slideLayout, tierCells, topOf, type HallOpts } from '../model/hall'
 import { useStore } from '../model/store'
-import type { Hall, HallKind, HallMod, HallOver, HallTop, Project } from '../model/types'
+import type { Hall, HallFront, HallKind, HallMod, HallOver, HallTop, Project } from '../model/types'
 import { cm } from '../scene/stage'
 import { Dialog, Icon, Num, Seg, Swatches } from './bits'
 import { MiniPlan } from './dialogs'
-import { fill, FRONTS, Hinge, swap } from './KitchenDialog'
+import { Face, fill } from './face'
+import { FRONTS, Hinge, swap } from './KitchenDialog'
 
 const PANELS = ['wood:#c9a477', 'wood:#dcc097', 'wood:#a47b52', 'wood:#7a5338', '#f1f0ec', '#8f9b97', '#2f4d44', '#3d4f63', '#26282a']
 const OPTS: [keyof HallOpts, string][] = [['ward', 'Szafa z drzwiami'], ['slide', 'Szafa przesuwna'], ['seat', 'Siedzisko z wieszakiem'], ['shoe', 'Szafka na buty'], ['chest', 'Komoda z lustrem'], ['shelf', 'Regał otwarty']]
@@ -24,6 +25,8 @@ export function HallDialog({ group, wallId, onClose }: { group?: string; wallId?
   const toggle = (t: keyof HallOpts) => { const o = { ...opt, [t]: !opt[t] }; setOpt(o); setTouched(true); if (k) { setK(plan(p, k, o, group)); setAt(0) } }
   const pickWall = (id: string) => { setAt(0); setTouched(true); setK(plan(p, { ...(k ?? defaultHall(id)), wallId: id }, opt, group, true)) }
   const end = e && k ? hallEnd(p, e, k, group) : 0, free = k ? end - k.from - hallSum(mods) : 0, lv = k && e ? hallLevels(k, e.room.height) : null
+  const edges = k && lv ? levelEdges(k, lv.h) : [0, 0], levels = edges.length - 1, setLevel = (i: number, v: number) => up({ levels: k!.levels!.map((x, j) => (j === i ? v : x)) })
+  const tall = m && (m.t === 'ward' || m.t === 'shelf') && levels > 1
   const lost = k && touched ? OPTS.filter(([t]) => opt[t] && !mods.some((x) => x.t === t)).map(([, l]) => l) : []
   const add = () => { const w = Math.min(0.9, Math.max(0.45, free)); setMods([...mods.slice(0, at + 1), { t: 'ward', w }, ...mods.slice(at + 1)], mods.length ? at + 1 : 0) }
 
@@ -45,7 +48,11 @@ export function HallDialog({ group, wallId, onClose }: { group?: string; wallId?
                 <Num label="Głębokość" value={k.d} min={20} max={80} onChange={(d) => up({ d })} />
                 {k.top !== 'none' && <Num label="Nadstawki" value={k.topH ?? lv!.topH} min={15} max={150} onChange={(topH) => up({ topH })} />}
               </div>
-              <h4>Nadstawki nad szafami</h4>
+              <h4>Poziomy szafy</h4>
+              <Seg label="Liczba poziomów szafy" value={String((k.levels?.length ?? 0) + 1)} onChange={(n) => up({ levels: defaultLevels(+n, lv!.h) })} options={[['1', 'Jeden'], ['2', 'Dwa'], ['3', 'Trzy']]} />
+              {k.levels && <div className="grid3">{k.levels.map((v, i) => <Num key={i} label={LEVEL_NAMES[k.levels!.length + 1][i]} value={v} min={20} max={Math.round(lv!.h * 100) - 20} onChange={(x) => setLevel(i, x)} />)}<label className="num"><span>Góra</span><output>{cm(edges[levels] - edges[levels - 1])}</output></label></div>}
+              <p className="hint small">{(k.levels?.length ?? 0) + 1 + (lv!.top ? 1 : 0) === 1 ? 'Szafa ma jeden front na całą wysokość.' : `Razem z nadstawkami: ${levels + (lv!.top ? 1 : 0)} ${levels + (lv!.top ? 1 : 0) > 4 ? 'segmentów' : 'segmenty'} na wysokość. Fronty poziomów wybierzesz po kliknięciu modułu.`}</p>
+              <h4>Szafki podsufitowe (nadstawki)</h4>
               <Seg label="Rodzaj nadstawek" value={k.top} onChange={(top) => up({ top })} options={Object.entries(HALL_TOPS) as [HallTop, string][]} />
               {k.top !== 'none' && <label className="check"><input type="checkbox" checked={k.topH === undefined} onChange={(ev) => up({ topH: ev.target.checked ? undefined : Math.max(0.15, Math.min(0.4, lv!.topH)) })} />Pod sam sufit</label>}
             </div>
@@ -55,20 +62,22 @@ export function HallDialog({ group, wallId, onClose }: { group?: string; wallId?
           <>
             <div className="bar">
               <b>Układ modułów</b>
-              <button className="btn" onClick={() => setMods([...mods].reverse().map((x) => (x.hinge || hallHinge(x) ? { ...x, hinge: x.hinge === 'r' ? 'l' : 'r' } : x)), mods.length - 1 - at)}>Odbij lustrzanie</button>
+              <button className="btn" onClick={() => setMods([...mods].reverse().map((x) => (x.hinge || hallHinge(x, k) ? { ...x, hinge: x.hinge === 'r' ? 'l' : 'r' } : x)), mods.length - 1 - at)}>Odbij lustrzanie</button>
               <span className="sum">{free > 0.004 ? `Zostaje ${cm(free)}` : free < -0.004 ? `Brakuje ${cm(-free)}` : 'Wypełnia całe wolne miejsce'}</span>
             </div>
             <Elevation p={p} k={k} e={e} at={at} onPick={setAt} />
             <div className="modrow">
               {m && M && (
                 <>
-                  <label className="num"><span>Wybrany moduł</span><select value={m.t} onChange={(ev) => { const t = ev.target.value as HallKind, N = HALL_MODS[t]; edit({ t, w: t === 'filler' ? N.w : Math.min(N.max, Math.max(N.min, m.w)), d: undefined, look: undefined, over: undefined }) }}>{Object.entries(HALL_MODS).map(([id, N]) => <option key={id} value={id}>{N.label}</option>)}</select></label>
+                  <label className="num"><span>Wybrany moduł</span><select value={m.t} onChange={(ev) => { const t = ev.target.value as HallKind, N = HALL_MODS[t]; edit({ t, w: t === 'filler' ? N.w : Math.min(N.max, Math.max(N.min, m.w)), d: undefined, look: undefined, over: undefined, lv: undefined, hi: undefined }) }}>{Object.entries(HALL_MODS).map(([id, N]) => <option key={id} value={id}>{N.label}</option>)}</select></label>
                   <Num label="Szerokość" value={m.w} min={M.min * 100} max={M.max * 100} onChange={(w) => edit({ w })} />
                   {m.t !== 'gap' && <Num label="Głębokość" value={depthOf(k, m)} min={m.t === 'shoe' ? 17 : 20} max={80} onChange={(d) => edit({ d })} />}
-                  {M.looks && <label className="num mid"><span>{m.t === 'seat' ? 'Pod siedziskiem' : 'Fronty'}</span><select value={lookOf(m)} onChange={(ev) => edit({ look: ev.target.value })}>{M.looks.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select></label>}
+                  {M.looks && !tall && <label className="num mid"><span>{m.t === 'seat' ? 'Pod siedziskiem' : 'Fronty'}</span><select value={lookOf(m)} onChange={(ev) => edit({ look: ev.target.value })}>{M.looks.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select></label>}
                   {M.overs && <label className="num mid"><span>Nad spodem</span><select value={overOf(m)} onChange={(ev) => edit({ over: ev.target.value as HallOver })}>{M.overs.map((id) => <option key={id} value={id}>{HALL_OVERS[id]}</option>)}</select></label>}
+                  {tall && Array.from({ length: levels }, (_, i) => levels - 1 - i).map((i) => <label key={i} className="num mid"><span>{LEVEL_NAMES[levels][i]}</span><select value={frontOf(m, i, levels)} onChange={(ev) => edit({ lv: Array.from({ length: levels }, (_, j) => (j === i ? (ev.target.value as HallFront) : m.lv?.[j] ?? undefined)) })}>{Object.entries(HALL_FRONTS).filter(([id]) => i > 0 || id !== 'join').map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select></label>)}
+                  {M.overs && levels > 1 && <label className="num"><span>Górny poziom</span><select value={m.hi ?? 'none'} onChange={(ev) => edit({ hi: ev.target.value as HallTop })}>{Object.entries(HALL_TOPS).map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select></label>}
                   {k.top !== 'none' && <label className="num"><span>Nadstawka</span><select value={topOf(k, m)} onChange={(ev) => edit({ top: ev.target.value as HallTop })}>{Object.entries(HALL_TOPS).map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select></label>}
-                  {hallHinge(m) && <Hinge value={m.hinge} onChange={(hinge) => edit({ hinge })} />}
+                  {hallHinge(m, k) && <Hinge value={m.hinge} onChange={(hinge) => edit({ hinge })} />}
                   <button className="ic" title="Przesuń w lewo" aria-label="Przesuń w lewo" disabled={!at} onClick={() => setMods(swap(mods, at, at - 1), at - 1)}><Icon n="left" /></button>
                   <button className="ic" title="Przesuń w prawo" aria-label="Przesuń w prawo" disabled={at > mods.length - 2} onClick={() => setMods(swap(mods, at, at + 1), at + 1)}><Icon n="right" /></button>
                   <button className="ic danger" title="Usuń moduł" aria-label="Usuń moduł" onClick={() => setMods(mods.filter((_, i) => i !== at), at - 1)}><Icon n="trash" /></button>
@@ -121,22 +130,24 @@ function Elevation({ p, k, e, at, onPick }: { p: Project; k: Hall; e: g.Edge; at
   )
   function mods() {
     return k.mods.map((m, i) => {
-      const x = u, M = HALL_MODS[m.t], w = m.w, look = lookOf(m), low = lowOf(m), h = M.tall ? lv.h : low, over = overOf(m), hasOver = !!M.overs && over !== 'none' && lv.h - low > 0.3, top = lv.top ? topOf(k, m) : 'none', front = fill(k.front)
-      const full = top !== 'none' ? lv.h + lv.topH : M.tall || hasOver || m.t === 'gap' ? lv.h : Math.max(low, 0.3)
+      const x = u, M = HALL_MODS[m.t], w = m.w, look = lookOf(m), low = lowOf(m), h = M.tall ? lv.h : low, over = overOf(m), hi = hiEdge(k, m, lv.h), pt = hi ?? lv.h, hasOver = !!M.overs && over !== 'none' && pt - low > 0.3, split = (m.t === 'ward' || m.t === 'shelf') && levelEdges(k, lv.h).length > 2, top = lv.top ? topOf(k, m) : 'none', front = fill(k.front)
+      const full = top !== 'none' ? lv.h + lv.topH : M.tall || hasOver || hi !== null || m.t === 'gap' ? lv.h : Math.max(low, 0.3)
       u += w
-      const cols = m.t === 'slide' ? slideLayout(w, look).split('|') : [], n = Math.max(1, Math.round(w / 0.7)), mh = Math.min(lv.h - low - 0.24, 1.3), mw = Math.min(w - 0.16, 0.9)
-      const rail = low + Math.max(0.15, Math.min(lv.h - low - 0.2, 1.68 - low)), tn = Math.max(1, Math.ceil(w / (top === 'lift' ? 1 : 1.2) - 0.01)), tw = w / tn
+      const cols = m.t === 'slide' ? slideLayout(w, look).split('|') : [], n = Math.max(1, Math.round(w / 0.7)), mh = Math.min(pt - low - 0.24, 1.3), mw = Math.min(w - 0.16, 0.9)
+      const rail = low + Math.max(0.15, Math.min(pt - low - 0.2, 1.68 - low)), tn = Math.max(1, Math.ceil(w / (top === 'lift' ? 1 : 1.2) - 0.01)), tw = w / tn
       return (
         <g key={i} role="button" tabIndex={0} aria-pressed={i === at} aria-label={`${M.label}, ${cm(w)}`} onClick={() => onPick(i)} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onPick(i) } }}>
           <rect x={x} y={y(full)} width={w} height={full} fill="#fff" fillOpacity="0" stroke="#9fb0bc" strokeWidth="0.006" strokeDasharray="0.04 0.03" />
-          {hasOver && <rect x={x} y={y(lv.h)} width={w} height={lv.h - low} fill={fill(k.panel)} {...line} />}
-          {hasOver && k.panelStyle === 'slats' && Array.from({ length: Math.max(1, Math.round(w / 0.09)) }, (_, j) => <path key={j} d={`M${x + ((j + 1) * w) / (Math.round(w / 0.09) + 1)} ${y(lv.h)}V${y(low)}`} stroke="#17212b" strokeWidth="0.004" opacity="0.35" />)}
+          {hasOver && <rect x={x} y={y(pt)} width={w} height={pt - low} fill={fill(k.panel)} {...line} />}
+          {hasOver && k.panelStyle === 'slats' && Array.from({ length: Math.max(1, Math.round(w / 0.09)) }, (_, j) => <path key={j} d={`M${x + ((j + 1) * w) / (Math.round(w / 0.09) + 1)} ${y(pt)}V${y(low)}`} stroke="#17212b" strokeWidth="0.004" opacity="0.35" />)}
           {hasOver && over === 'hooks' && <><path d={`M${x + 0.05} ${y(rail)}h${w - 0.1}`} stroke={fill(k.metal)} strokeWidth="0.03" />{Array.from({ length: Math.max(2, Math.round(w / 0.17)) }, (_, j, a = Math.max(2, Math.round(w / 0.17))) => <path key={j} d={`M${x + 0.05 + ((j + 0.5) * (w - 0.1)) / a} ${y(rail)}v0.07`} stroke={fill(k.metal)} strokeWidth="0.018" />)}</>}
-          {hasOver && over === 'mirror' && mh > 0.3 && mw > 0.2 && <rect x={x + (w - mw) / 2} y={y(low + Math.min(0.14, (lv.h - low - mh) / 2) + mh)} width={mw} height={mh} fill="#dbe9f0" {...line} />}
+          {hasOver && over === 'mirror' && mh > 0.3 && mw > 0.2 && <rect x={x + (w - mw) / 2} y={y(low + Math.min(0.14, (pt - low - mh) / 2) + mh)} width={mw} height={mh} fill="#dbe9f0" {...line} />}
           {m.t !== 'gap' && h > 0 && <rect x={x} y={y(h)} width={w} height={h - 0.06} fill={m.t === 'shelf' || (m.t === 'seat' && look === 'open') ? '#e6e2d8' : look === 'glass' ? '#d3e6f2' : look === 'mirror' ? '#dbe9f0' : front} {...line} />}
           {cols.map((c, j) => <rect key={j} x={x + (j * w) / cols.length} y={y(h)} width={w / cols.length} height={h - 0.06} fill={c === 'z' ? '#dbe9f0' : front} {...line} />)}
-          {m.t === 'ward' && doors(x, 0.06, w, h - 0.06, hallHinge(m) ? m.hinge : undefined)}
-          {m.t === 'shelf' && hlines(x, w, Array.from({ length: Math.max(2, Math.round(h / 0.36)) - 1 }, (_, j, a = Math.max(2, Math.round(h / 0.36))) => 0.06 + ((j + 1) * (h - 0.06)) / a))}
+          {split && tierCells(k, m, lv.h).reduce<{ y: number; el: ReactNode[] }>((a, r, j) => ({ y: a.y - r.v, el: [...a.el, <Face key={j} k={r.k === 'l' && m.hinge === 'r' ? 'r' : r.k === 'j' && m.hinge === 'r' ? 'g' : r.k} x={x} y={y(a.y)} w={w} h={r.v} front={front} />] }), { y: lv.h, el: [] }).el}
+          {hi !== null && <Face k={m.hi === 'open' ? 'o' : m.hi === 'lift' ? 'u' : w > 0.62 ? 'D' : m.hinge === 'r' ? 'r' : 'l'} x={x} y={y(lv.h)} w={w} h={lv.h - hi} front={fill(k.frontTop ?? k.front)} />}
+          {m.t === 'ward' && !split && doors(x, 0.06, w, h - 0.06, hallHinge(m, k) ? m.hinge : undefined)}
+          {m.t === 'shelf' && !split && hlines(x, w, Array.from({ length: Math.max(2, Math.round(h / 0.36)) - 1 }, (_, j, a = Math.max(2, Math.round(h / 0.36))) => 0.06 + ((j + 1) * (h - 0.06)) / a))}
           {(m.t === 'shoe' || (m.t === 'chest' && look === 'drawer')) && hlines(x, w, [0.06 + (h - 0.06) / 3, 0.06 + ((h - 0.06) * 2) / 3])}
           {m.t === 'chest' && (look === 'door' ? doors(x, 0.06, w, h - 0.06) : w > 1.1 && <path d={`M${x + w / 2} ${y(h)}v${h - 0.06}`} {...line} />)}
           {m.t === 'seat' && low > 0 && <>{Array.from({ length: n - 1 }, (_, j) => <path key={j} d={`M${x + ((j + 1) * w) / n} ${y(h)}v${h - 0.06}`} {...line} />)}<rect x={x + 0.005} y={y(h)} width={w - 0.01} height="0.055" rx="0.02" fill={fill(k.fabric)} {...line} /></>}

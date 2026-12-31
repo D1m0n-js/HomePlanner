@@ -360,13 +360,13 @@ export function resolve(ref: string): Resolved {
 
 /** Parametry modelu: katalogowe z nadpisaniami zapisanymi przy meblu. */
 export const itemParams = (it: Pick<Item, 'ref' | 'p'>): Params => ({ ...resolve(it.ref).p, ...it.p })
-export const itemName = (it: Item) => it.name || (() => { const r = resolve(it.ref); return `${r.name} ${r.desc}` })()
+export const itemName = (it: Item) => it.name || (() => { const r = resolve(it.ref); return `${r.name} ${it.p?.desc ?? r.desc}` })()
 /** Strona zawiasów mebla z pojedynczymi drzwiami; null, gdy nie ma czego przekładać. */
 export function hingeOf(it: Pick<Item, 'ref' | 'p'>): 'l' | 'r' | null {
   const { gen } = resolve(it.ref), p = itemParams(it), lay = String(p.layout ?? '')
-  if (gen === 'fridge') return p.double ? null : p.hinge ?? 'r'
-  if ((gen !== 'kitchen' && gen !== 'cabinet') || p.dish || p.corner || p.filler || lay.includes('|') || !/[lrg]/.test(lay)) return null
-  return p.hinge ?? (/r/.test(lay) || (/g/.test(lay) && !p.gl) ? 'r' : 'l')
+  if (gen === 'fridge') return p.double ? null : p.hinge || 'r'
+  if ((gen !== 'kitchen' && gen !== 'cabinet') || p.dish || p.corner || p.filler || lay.includes('|') || !/[lrjg]/.test(lay)) return null
+  return p.hinge || (/r/.test(lay) || (/g/.test(lay) && !p.gl) ? 'r' : 'l')
 }
 
 export const canLight = (ref: string) => ['lamp', 'hood', 'mirror'].includes(resolve(ref).gen) || (resolve(ref).gen === 'wallpanel' && !!resolve(ref).p.lit)

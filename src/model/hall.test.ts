@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { itemModel } from '../scene/models'
 import { findIssues } from './checks'
 import * as g from './geometry'
-import { defaultHall, depthOf, goodDepth, HALL_MODS, hallEnd, hallItems, hallLayout, hallLevels, hallSpan, hallStretch, hallSum, hallWarnings, roomDepth, type HallOpts } from './hall'
+import { defaultHall, defaultLevels, depthOf, hallHinge, hiEdge, levelEdges, tierCells, tiers, goodDepth, HALL_MODS, hallEnd, hallItems, hallLayout, hallLevels, hallSpan, hallStretch, hallSum, hallWarnings, roomDepth, type HallOpts } from './hall'
 import { deserialize, serialize } from './storage'
 import { emptyProject, makeRoom, useStore } from './store'
 import type { Hall, HallKind, Opening, Project } from './types'
@@ -97,6 +97,27 @@ describe('kreator przedpokoju', () => {
   it('dopasowanie szerokości wypełnia ścianę', () => {
     expect(hallSum(hallStretch([{ t: 'ward', w: 0.5 }, { t: 'seat', w: 0.8 }], 3))).toBeCloseTo(3)
     expect(hallSum(hallStretch([{ t: 'slide', w: 3 }, { t: 'ward', w: 1 }], 3))).toBeCloseTo(3)
+  })
+  it('trzy poziomy szafy i nadstawka dają cztery segmenty', () => {
+    const p = hallway(), e = long(p), k: Hall = { ...defaultHall(e.id), levels: defaultLevels(3, 2.1), mods: [{ t: 'ward', w: 1 }] }
+    expect(levelEdges(k, 2.1)).toHaveLength(4); expect(tiers(k, k.mods[0], 2.1).map((x) => x.f)).toEqual(['drawer', 'door', 'door'])
+    const cells = tierCells(k, k.mods[0], 2.1); expect(cells.map((c) => c.k).join('')).toBe('DDdd'); expect(cells.reduce((s, c) => s + c.v, 0)).toBeCloseTo(2.04)
+    const [ward, top] = hallItems(p, k, 'x'); expect(ward.p!.layout.split(',')).toHaveLength(4); expect(ward.h + top.h).toBeCloseTo(2.59); expect(top.y).toBeCloseTo(ward.h)
+    expect(hallWarnings(p, k)).toEqual([])
+  })
+  it('poziomy można łączyć, a za wysokie znikają z ostrzeżeniem', () => {
+    const p = hallway(), e = long(p), m = { t: 'ward' as const, w: 0.5, lv: [undefined, 'rail' as const, 'join' as const] }, k: Hall = { ...defaultHall(e.id), levels: [0.5, 1.1], mods: [m] }
+    expect(tiers(k, m, 2.1).map((x) => [x.f, +(x.y1 - x.y0).toFixed(2)])).toEqual([['drawer', 0.5], ['rail', 1.6]])
+    expect(hallHinge(m, k)).toBe(false); expect(hallHinge({ t: 'ward', w: 0.5 }, k)).toBe(true)
+    expect(hallWarnings(p, { ...k, levels: [1.5, 1.2] }).join()).toContain('Poziomy')
+  })
+  it('szafka nad siedziskiem trzyma się górnego poziomu, a bez poziomów nic się nie zmienia', () => {
+    const p = hallway(), e = long(p), m = { t: 'seat' as const, w: 1, hi: 'door' as const }, k: Hall = { ...defaultHall(e.id), levels: [0.5, 1.2], mods: [m] }
+    expect(hiEdge(k, m, 2.1)).toBeCloseTo(1.7)
+    const items = hallItems(p, k, 'x'), panel = items.find((i) => i.ref === 'std-h-panel')!, cab = items.filter((i) => i.ref === 'std-h-top')
+    expect(panel.y + panel.h).toBeCloseTo(1.7); expect(cab.map((c) => +c.y.toFixed(2))).toEqual([1.7, 2.1])
+    expect(hiEdge({ ...k, levels: undefined }, m, 2.1)).toBeNull()
+    expect(hallItems(p, { ...k, levels: undefined, mods: [{ t: 'ward', w: 0.9 }] }, 'x')[0].p!.layout).toBe('D')
   })
   it('szafka na buty jest płytsza, ale daje się pogłębić', () => {
     const k = defaultHall('x')

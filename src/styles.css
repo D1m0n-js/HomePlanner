@@ -133,6 +133,8 @@ dialog { border: 0; border-radius: 12px; padding: 0; width: 460px; max-width: ca
 .sunrow { display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: center; } .sunrow p { margin: 6px 0 0; }
 .compass { display: block; } .compass.live { cursor: grab; touch-action: none; border-radius: 50%; } .compass.live:active { cursor: grabbing; } .compass.live:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .northmark { position: absolute; top: 12px; right: 12px; opacity: 0.92; }
+.choices { display: grid; gap: 8px; } .choices .num { margin: 0; } .right .choices { margin-top: 8px; } .kitchen .choices { grid-template-columns: 1fr 1fr; align-content: start; } .preview { text-align: center; background: var(--bg); border-radius: 8px; padding: 8px; min-height: 230px; } .preview img { width: 100%; max-height: 230px; object-fit: contain; } .preview p { margin: 0; }
+.kitchen .num output { padding: 7px 0; font-variant-numeric: tabular-nums; }
 .modrow .num.mid { width: 160px; }
 .hinge { display: grid; gap: 4px; font-size: 13px; color: var(--mute, #5a6872); } .modrow .hint { margin: 0; max-width: 260px; } .looks .btn { margin-top: 8px; } .kitchen .grid3 { margin-top: 8px; }
 

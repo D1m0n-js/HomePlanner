@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { bakeHinge, OPEN_CELLS, parseLayout } from '../model/layout'
 import { LEDGE_TOP, type OpeningType } from '../model/openings'
 import type { Ledge } from '../model/types'
 import { getTexture, woodGrain } from './textures'
@@ -137,6 +138,9 @@ function flip(src: THREE.BufferGeometry, off = 0) {
   return g
 }
 
+/** Pusty model do sprawdzania samej geometrii. */
+export const newBuilder = () => new B()
+
 type Gen = { label: string; slots: Slots; build: (b: B, w: number, d: number, h: number, p: Params) => void }
 
 /* ---------- korpusy ---------- */
@@ -166,7 +170,7 @@ function frontPanel(b: B, k: string, x: number, y: number, w: number, h: number,
   const left = k === 'l' || (k === 'g' && p.gl) // drzwi z zawiasem po lewej mają uchwyt po prawej
   const hx = drawer ? x : x + (left ? 1 : -1) * (fw / 2 - 0.04)
   const L = Math.min(0.16, (drawer ? fw : fh) * 0.4)
-  const hy = k === 'u' ? yb + 0.05 : drawer ? yb + fh * (fh > 0.3 ? 0.85 : 0.55) : p.handleLow ? yb + 0.05 + L / 2 : p.handleMid ? Math.min(yb + fh - 0.1, 1.05) : yb + fh - 0.06 - L / 2
+  const hy = k === 'u' ? yb + 0.05 : drawer ? yb + fh * (fh > 0.3 ? 0.85 : 0.55) : p.handleLow ? yb + 0.05 + L / 2 : p.handleMid ? Math.max(yb + 0.05 + L / 2, Math.min(yb + fh - 0.1, 1.05)) : yb + fh - 0.06 - L / 2
   if (handle === 'knob') for (const o of drawer && fw > 0.6 ? [-fw * 0.28, fw * 0.28] : [0]) { b.cyl('handle', 0.007, 0.02, hx + o, hy - 0.01, z + t + 0.008, 0.007, [Math.PI / 2, 0, 0]); b.ball('handle', 0.016, hx + o, hy, z + t + 0.024) }
   else if (drawer) { b.rod('handle', [hx - L / 2, hy, z + t + 0.028], [hx + L / 2, hy, z + t + 0.028], 0.005); for (const s of [-1, 1]) b.box('handle', 0.008, 0.008, 0.028, hx + s * L * 0.42, hy - 0.004, z + t + 0.014) }
   else { b.rod('handle', [hx, hy - L / 2, z + t + 0.028], [hx, hy + L / 2, z + t + 0.028], 0.005); for (const s of [-1, 1]) b.box('handle', 0.008, 0.008, 0.028, hx, hy + s * L * 0.42 - 0.004, z + t + 0.014) }
@@ -174,12 +178,13 @@ function frontPanel(b: B, k: string, x: number, y: number, w: number, h: number,
 
 /**
  * Uniwersalny korpus. `layout`: kolumny rozdzielone „|”, a w kolumnie rzędy od góry „,”.
+ * Pełna lista symboli jest w model/layout.
  * Symbole: d szuflada, u klapa, l/r drzwi, D para drzwi, g witryna, z drzwi lustrzane, o półka otwarta, v piekarnik, m mikrofala, s wnęka.
  * Po gwiazdce waga wysokości (rząd) lub – na początku kolumny z „=” – szerokości.
  */
 function carcass(b: B, w: number, d: number, y0: number, h: number, p: Params, x0 = 0, z0 = 0) {
   // strona zawiasów wybrana przez użytkownika dotyczy wszystkich pojedynczych drzwi
-  if (p.hinge && p.layout) p = { ...p, layout: String(p.layout).replace(/[lr]/g, p.hinge), ...(/g/.test(p.layout) ? { gl: p.hinge === 'l' } : {}) }
+  if (p.hinge && p.layout) p = { ...p, layout: bakeHinge(String(p.layout), p.hinge), gl: false }
   const t = p.t ?? 0.018, ft = 0.018, D = d - ft, zc = z0 - ft / 2, zf = z0 + d / 2 - ft
   for (const s of [-1, 1]) b.box('body', t, h, D, x0 + s * (w / 2 - t / 2), y0, zc)
   b.box('body', w - 2 * t, t, D, x0, y0, zc); if (!p.openTop) b.box('body', w - 2 * t, t, D, x0, y0 + h - t, zc)
@@ -198,9 +203,18 @@ function carcass(b: B, w: number, d: number, y0: number, h: number, p: Params, x
       y -= rh
       if (r.k === 'D') { frontPanel(b, 'l', cx - cw / 4, y, cw / 2, rh, zf, p); frontPanel(b, 'r', cx + cw / 4, y, cw / 2, rh, zf, p) }
       else if (r.k === 'G') { frontPanel(b, 'g', cx - cw / 4, y, cw / 2, rh, zf, { ...p, gl: true }); frontPanel(b, 'g', cx + cw / 4, y, cw / 2, rh, zf, p) }
+      else if (r.k === 'Z') for (const s of [-1, 1]) frontPanel(b, 'z', cx + (s * cw) / 4, y, cw / 2, rh, zf, p)
+      else if (r.k === 'q') for (const s of [-1, 1]) frontPanel(b, 'd', cx + (s * cw) / 4, y, cw / 2, rh, zf, p)
+      else if (r.k === 'j') frontPanel(b, 'g', cx, y, cw, rh, zf, { ...p, gl: true })
+      else if (r.k === 'p') { const q = Math.max(1, Math.round(rh / 0.34)); for (let i = 1; i < q; i++) b.box('body', cw - t, 0.018, D - 0.01, cx, y + (i * rh) / q - 0.009, zc) }
+      else if (r.k === 'w') {
+        const yr = y + rh - 0.09, H = Math.min(rh - 0.16, 1.05), m = Math.max(2, Math.floor((cw - 0.12) / 0.09))
+        b.rod('steel', [cx - cw / 2 + t / 2, yr, zc], [cx + cw / 2 - t / 2, yr, zc], 0.012)
+        if (H > 0.3) for (let i = 0; i < m; i++) { const hh = H * (0.72 + ((i * 7) % 5) * 0.07); b.box(i % 3 ? 'linen' : 'dark', 0.035, hh, Math.min(0.44, D * 0.8), cx - ((m - 1) * 0.09) / 2 + i * 0.09, yr - 0.03 - hh, zc, 0.012) }
+      }
       else if (r.k !== 'o') frontPanel(b, r.k, cx, y, cw, rh, zf, p)
-      if ((r.k === 'g' || r.k === 'G') && rh > 0.5) for (let q = 1; q < Math.round(rh / 0.33); q++) b.box('body', cw - t, 0.016, D * 0.9, cx, y + (q * rh) / Math.round(rh / 0.33), zc)
-      if (j < c.rows.length - 1 && (r.k === 'o' || c.rows[j + 1].k === 'o')) b.box('body', cw - t, t, D, cx, y - t / 2, zc)
+      if ('gGj'.includes(r.k) && rh > 0.5) for (let q = 1; q < Math.round(rh / 0.33); q++) b.box('body', cw - t, 0.016, D * 0.9, cx, y + (q * rh) / Math.round(rh / 0.33), zc)
+      if (j < c.rows.length - 1 && (OPEN_CELLS.includes(r.k) || OPEN_CELLS.includes(c.rows[j + 1].k))) b.box('body', cw - t, t, D, cx, y - t / 2, zc)
     })
   })
 }
@@ -239,10 +253,14 @@ function tap(b: B, slot: string, x: number, y: number, z: number, kind: string, 
 export const GENS: Record<string, Gen> = {
   /* ---------- przechowywanie ---------- */
   shelf: {
-    label: 'Regał', slots: { body: ['Regał', WHITE, 'matte'] },
+    label: 'Regał', slots: { body: ['Regał', WHITE, 'matte'], front: ['Fronty', WHITE, 'matte'], handle: HANDLE },
     build(b, w, d, h, p) {
       const t = p.t ?? 0.02, it = p.it ?? t, cols = p.cols ?? Math.max(1, Math.round(w / 0.8)), rows = p.rows ?? Math.max(1, Math.round(h / 0.35))
       const y0 = p.plinth ?? 0
+      if (p.layout) { // regał z drzwiami albo z kilku korpusów
+        if (y0) b.box('body', w - 0.004, y0, d - 0.05, 0, 0, -0.015)
+        return carcass(b, w, d, y0, h - y0, { handleMid: h > 1.4, ...p })
+      }
       for (const s of [-1, 1]) b.box('body', t, h, d, s * (w / 2 - t / 2), 0, 0)
       b.box('body', w - 2 * t, t, d, 0, y0, 0); b.box('body', w - 2 * t, t, d, 0, h - t, 0)
       if (y0) b.box('body', w - 2 * t, y0, 0.012, 0, 0, d / 2 - 0.03)
@@ -250,6 +268,16 @@ export const GENS: Record<string, Gen> = {
       for (let i = 1; i < cols; i++) b.box('body', it, ih, d - 0.004, -iw / 2 + (i * iw) / cols, y0 + t, 0)
       for (let i = 1; i < rows; i++) b.box('body', iw, it, d - 0.008, 0, y0 + t + (i * ih) / rows - it / 2, 0)
       if (p.back !== false) b.box('body', iw, ih, 0.006, 0, y0 + t, -d / 2 + 0.006)
+      // wkłady w przegródkach: te same kolumny i rzędy co regał
+      if (p.fill) parseLayout(String(p.fill)).slice(0, cols).forEach((c, i) => c.rows.slice(0, rows).forEach(({ k }, j) => {
+        const cw = iw / cols - it - 0.002, ch = ih / rows - it - 0.002, x = -iw / 2 + ((i + 0.5) * iw) / cols, y = y0 + t + ((rows - 1 - j) * ih) / rows + it / 2 + 0.001, zf = d / 2 - 0.03
+        if (k === 'o') return
+        if (k === 'i') return b.box('body', cw, it, d - 0.03, x, y + ch / 2 - it / 2, 0)
+        if (k === 'b') { b.box('front', cw - 0.012, ch - 0.02, d - 0.04, x, y, 0, 0.006); b.box('dark', 0.09, 0.028, 0.002, x, y + ch - 0.075, d / 2 - 0.019, 0.001); return }
+        b.box('body', cw, ch, 0.006, x, y, -d / 2 + 0.02)
+        if (k === 'e') for (const s of [0, 1]) frontPanel(b, 'd', x, y + (s * ch) / 2, cw, ch / 2, zf, p)
+        else frontPanel(b, k === 'j' ? 'g' : k, x, y, cw, ch, zf, k === 'j' ? { ...p, gl: true } : p)
+      }))
     },
   },
   cabinet: {
@@ -476,9 +504,9 @@ export const GENS: Record<string, Gen> = {
     build(b, w, d, h, p) {
       const t = p.t ?? 0.034
       b.box('top', w, t, d, 0, h - t, 0, 0.003)
-      const cab = p.cab ? 0.4 : 0
-      if (cab) { b.box('body', cab, 0.08, d - 0.1, w / 2 - cab / 2 - 0.02, 0, 0); carcass(b, cab, d - 0.04, 0.08, h - t - 0.08, { layout: 'd,d,d,d*1.4', handle: p.handle }, w / 2 - cab / 2 - 0.02) }
-      for (const sx of cab ? [-1] : [-1, 1]) for (const sz of [-1, 1]) p.panel ? b.box('top', 0.02, h - t, d - 0.04, sx * (w / 2 - 0.02), 0, 0) : b.cyl('legs', 0.018, h - t, sx * (w / 2 - 0.07), 0, sz * (d / 2 - 0.07), 0.022)
+      const cab = p.cab ? 0.4 : 0, at = !cab ? [] : p.cab === 2 ? [-1, 1] : [p.cabSide === 'l' ? -1 : 1] // strony z szafką
+      for (const s of at) { b.box('body', cab, 0.08, d - 0.1, s * (w / 2 - cab / 2 - 0.02), 0, 0); carcass(b, cab, d - 0.04, 0.08, h - t - 0.08, { layout: 'd,d,d,d*1.4', handle: p.handle }, s * (w / 2 - cab / 2 - 0.02)) }
+      for (const sx of [-1, 1].filter((s) => !at.includes(s))) for (const sz of [-1, 1]) p.panel ? b.box('top', 0.02, h - t, d - 0.04, sx * (w / 2 - 0.02), 0, 0) : b.cyl('legs', 0.018, h - t, sx * (w / 2 - 0.07), 0, sz * (d / 2 - 0.07), 0.022)
     },
   },
 

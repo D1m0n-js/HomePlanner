@@ -7,6 +7,7 @@ import type { Kitchen, KitchenArm as Arm, KitchenKind, KitchenMod, KitchenUpper,
 import { cm } from '../scene/stage'
 import { Dialog, Icon, Num, Seg, Swatches } from './bits'
 import { MiniPlan } from './dialogs'
+import { fill } from './face'
 
 type Row = 0 | 1 | 2
 const ROWS: [string, string][] = [['0', 'Dolne'], ['1', 'Wiszące'], ['2', 'Drugi rząd']]
@@ -145,7 +146,6 @@ function plan(p: Project, k: Kitchen, o: AutoOpts): Kitchen {
 /** Strona zawiasów; drzwi otwierają się od przeciwnej strony. */
 export const Hinge = ({ value, onChange }: { value?: 'l' | 'r'; onChange: (v: 'l' | 'r') => void }) => <div className="hinge"><span>Zawiasy</span><Seg label="Strona zawiasów" value={value ?? 'l'} onChange={onChange} options={[['l', 'Z lewej'], ['r', 'Z prawej']]} /></div>
 
-export const fill = (c: string) => (c.startsWith('wood:') ? c.slice(5) : c.startsWith('tex:') ? '#cfcfca' : c)
 
 /** Widok ściany na wprost: moduły, blat, oba rzędy szafek wiszących, okna i drzwi. */
 function Elevation({ p, k, arm, row, at, onPick }: { p: Project; k: Kitchen; arm: Arm; row: Row; at: number; onPick: (row: Row, i: number) => void }) {

@@ -10,6 +10,8 @@ import { ROOM_TYPES, type Finish, type Item, type Ledge, type Opening, type Proj
 import { clearDraft, cm, len3, m2 } from '../scene/stage'
 import { GroupSection, instPlace, IssuesSection, MultiPanel, UnderlaySection, VariantsSection } from './Extras'
 import { FacingHint, SurroundingsSection } from './Surroundings'
+import { VariantSection } from './VariantPanel'
+import { variantsOf } from '../catalog/variants'
 import { Icon, Num, Section, Seg, soft, Swatches, swatchStyle, Text } from './bits'
 
 const paintNames = Object.fromEntries(PAINTS.map(([n, c]) => [c, n])), paintList = PAINTS.map(([, c]) => c)
@@ -290,14 +292,15 @@ function ItemPanel({ it, p, onKitchen }: { it: Item; p: Project; onKitchen: (gro
   const size = r.sizes.findIndex(([w, d, h]) => Math.abs(w / 100 - it.w) + Math.abs(d / 100 - it.d) + Math.abs(h / 100 - it.h) < 0.002)
   return (
     <>
-      <Head kind={r.ikea ? 'IKEA' : room?.name ?? 'Poza pomieszczeniem'} title={it.name || `${r.name}, ${r.desc}`} actions={<><button className="ic" title="Obróć o 90° (R)" aria-label="Obróć" onClick={() => edit('r90' + Date.now(), (i) => { i.rot += Math.PI / 2 })}><Icon n="rotate" /></button><Dup /><Del /></>} />
+      <Head kind={r.ikea ? 'IKEA' : room?.name ?? 'Poza pomieszczeniem'} title={it.name || `${r.name}, ${it.p?.desc ?? r.desc}`} actions={<><button className="ic" title="Obróć o 90° (R)" aria-label="Obróć" onClick={() => edit('r90' + Date.now(), (i) => { i.rot += Math.PI / 2 })}><Icon n="rotate" /></button><Dup /><Del /></>} />
       {issues.map((i) => <p key={i.id} className={i.bad ? 'warn' : 'note'}>{i.text}</p>)}
       {it.group && <GroupSection group={it.group} p={p} onKitchen={onKitchen} />}
       <Section title="Rozmiar">
-        {r.sizes.length > 1 && <select value={size} aria-label="Wariant" onChange={(e) => { const [w, d, h] = r.sizes[+e.target.value]; edit('var' + e.target.value, (i) => { i.w = w / 100; i.d = d / 100; i.h = h / 100 }) }}>{size < 0 && <option value={-1}>Własny wymiar</option>}{r.sizes.map((s, i) => <option key={i} value={i}>{s.join(' × ')} cm</option>)}</select>}
-        {r.ikea ? r.sizes.length === 1 && <p className="fixed">{r.sizes[0].join(' × ')} cm</p> : <div className="grid3">{([['w', 'Szerokość'], ['d', 'Głębokość'], ['h', 'Wysokość']] as const).map(([k, l]) => <Num key={k} label={l} value={it[k]} min={1} max={2000} onChange={(v) => edit(k, (i) => { i[k] = v })} />)}</div>}
+        {r.sizes.length > 1 && !variantsOf(it.ref) && <select value={size} aria-label="Wariant" onChange={(e) => { const [w, d, h] = r.sizes[+e.target.value]; edit('var' + e.target.value, (i) => { i.w = w / 100; i.d = d / 100; i.h = h / 100 }) }}>{size < 0 && <option value={-1}>Własny wymiar</option>}{r.sizes.map((s, i) => <option key={i} value={i}>{s.join(' × ')} cm</option>)}</select>}
+        {r.ikea ? (r.sizes.length === 1 || variantsOf(it.ref)) && <p className="fixed">{[it.w, it.d, it.h].map((v) => Math.round(v * 1000) / 10).join(' × ')} cm</p> : <div className="grid3">{([['w', 'Szerokość'], ['d', 'Głębokość'], ['h', 'Wysokość']] as const).map(([k, l]) => <Num key={k} label={l} value={it[k]} min={1} max={2000} onChange={(v) => edit(k, (i) => { i[k] = v })} />)}</div>}
         {r.url && <a className="ext" href={r.url} target="_blank" rel="noreferrer">{r.ikea ? 'Sprawdź na ikea.pl' : 'Strona produktu'} ↗</a>}
       </Section>
+      <VariantSection it={it} />
       <Section title="Położenie">
         <div className="grid2">
           <Num label="Nad podłogą" value={it.y} max={800} onChange={(v) => edit('y', (i) => { i.y = v })} />
@@ -310,7 +313,7 @@ function ItemPanel({ it, p, onKitchen }: { it: Item; p: Project; onKitchen: (gro
       {canLight(it.ref) && <Section title="Światło"><label className="check"><input type="checkbox" checked={!!it.on} onChange={(e) => edit('on' + e.target.checked, (i) => { i.on = e.target.checked })} />Włączone</label></Section>}
       {!r.custom?.model && (
         <Section title="Kolory i materiały">
-          {Object.entries(r.slots).map(([k, [label, def, kind]]) => {
+          {Object.entries(r.slots).filter(([k]) => r.gen !== 'shelf' || k === 'body' || it.p?.layout || it.p?.fill).map(([k, [label, def, kind]]) => {
             const v = it.colors?.[k] ?? def, set = kind === 'fabric' || kind === 'leather' || kind === 'shade' ? SWATCHES.fabric : kind === 'metal' ? SWATCHES.metal : k === 'top' ? SWATCHES.top : SWATCHES.hard
             return <div key={k}><h4><i className="dot" style={swatchStyle(v)} />{label}</h4><Swatches value={v} options={set} onPick={(c) => edit('c' + k, (i) => { i.colors = { ...i.colors, [k]: c } })} /></div>
           })}

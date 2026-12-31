@@ -2,7 +2,7 @@ import polygonClipping from 'polygon-clipping'
 import { resolve } from '../catalog/items'
 import { doorZone, footprint } from './checks'
 import * as g from './geometry'
-import type { Hall, HallKind, HallMod, HallOver, HallTop, Item, Project, Vec2 } from './types'
+import type { Hall, HallFront, HallKind, HallMod, HallOver, HallTop, Item, Project, Vec2 } from './types'
 import { uid } from './types'
 
 /* Kreator zabudowy przedpokoju: szafy, siedzisko z wieszakiem, szafki na buty i nadstawki w jednym ciągu przy ścianie. */
@@ -31,7 +31,7 @@ export const depthOf = (k: Hall, m: HallMod) => m.d ?? (m.t === 'shoe' ? Math.mi
 /** Wysokość części stojącej na podłodze. */
 export const lowOf = (m: HallMod) => (m.t === 'seat' ? (lookOf(m) === 'none' ? 0 : SEAT_H) : m.t === 'shoe' ? SHOE_H : m.t === 'chest' ? CHEST_H : 0)
 /** Moduł z jednymi drzwiami, którym można wybrać stronę zawiasów. */
-export const hallHinge = (m: HallMod) => m.t === 'ward' && m.w <= 0.62 && lookOf(m) !== 'mirror'
+export const hallHinge = (m: HallMod, k?: Hall) => (k?.levels?.length ? (m.t === 'ward' || m.t === 'shelf') && m.w <= 0.62 && tiers(k, m, k.h).some((x) => x.f === 'door' || x.f === 'glass') : m.t === 'ward' && m.w <= 0.62 && lookOf(m) !== 'mirror')
 
 export const defaultHall = (wallId: string): Hall => ({ wallId, from: 0, mods: [], h: 2.1, d: 0.6, top: 'door', front: '#f4f4f1', body: '#f4f4f1', panel: 'wood:#c9a477', panelStyle: 'slats', fabric: '#8d9296', metal: '#26282a', handle: 'bar' })
 
@@ -39,6 +39,48 @@ export const defaultHall = (wallId: string): Hall => ({ wallId, from: 0, mods: [
 export function hallLevels(k: Hall, ceiling: number) {
   const h = Math.min(k.h, ceiling - 0.02), topH = Math.min(k.topH ?? 9, ceiling - h - 0.01)
   return { h, topH, top: k.top !== 'none' && topH >= 0.15 }
+}
+
+export const HALL_FRONTS: Record<HallFront, string> = { door: 'Drzwi', drawer: 'Szuflady', mirror: 'Lustro', glass: 'Szkło', lift: 'Klapa', shelf: 'Otwarte półki', rail: 'Drążek (otwarte)', join: 'Razem z niższym' }
+export const LEVEL_NAMES: Record<number, string[]> = { 1: ['Cała wysokość'], 2: ['Dół', 'Góra'], 3: ['Dół', 'Środek', 'Góra'] }
+/** Domyślny podział szafy o wysokości h na n poziomów: szuflady na dole, drążek w środku, krótkie drzwi u góry. */
+export const defaultLevels = (n: number, h: number): number[] | undefined => (n === 3 ? [0.5, Math.max(0.4, Math.round((h - 0.95) * 100) / 100)] : n === 2 ? [Math.round(h * 50) / 100] : undefined)
+
+const MIN_LEVEL = 0.2
+/** Granice poziomów nad podłogą, z podłogą i wierzchem szafy. Poziomy, które się nie mieszczą, znikają. */
+export function levelEdges(k: Pick<Hall, 'levels'>, h: number) {
+  const out = [0]
+  for (const v of (k.levels ?? []).slice(0, 2)) { const y = out[out.length - 1] + Math.max(MIN_LEVEL, v); if (y <= h - MIN_LEVEL + 1e-6) out.push(y) }
+  return [...out, h]
+}
+/** Front poziomu i w module: wybrany albo wynikający z rodzaju modułu. */
+export function frontOf(m: HallMod, i: number, n: number): HallFront {
+  const own = m.lv?.[i]
+  if (own && !(i === 0 && own === 'join')) return own
+  if (m.t === 'shelf') return 'shelf'
+  if (n === 3 && i === 0) return 'drawer'
+  const look = lookOf(m)
+  return look === 'mirror' || look === 'glass' ? look : 'door'
+}
+/** Poziomy szafy od dołu, z połączonymi sąsiadami. */
+export function tiers(k: Hall, m: HallMod, h: number) {
+  const ys = levelEdges(k, h), n = ys.length - 1, out: { y0: number; y1: number; f: HallFront }[] = []
+  for (let i = 0; i < n; i++) { const f = frontOf(m, i, n); if (f === 'join') out[out.length - 1].y1 = ys[i + 1]; else out.push({ y0: ys[i], y1: ys[i + 1], f }) }
+  return out
+}
+const PLINTH = 0.06
+/** Pola korpusu od góry: symbol i wysokość w metrach. */
+export function tierCells(k: Hall, m: HallMod, h: number) {
+  const one = m.w <= 0.62, sym: Record<string, string> = { door: one ? 'l' : 'D', mirror: one ? 'z' : 'Z', glass: one ? 'j' : 'G', lift: 'u', shelf: 'p', rail: 'w' }
+  return tiers(k, m, h).flatMap(({ y0, y1, f }) => {
+    const v = y1 - Math.max(PLINTH, y0), n = f === 'drawer' ? Math.max(1, Math.round(v / 0.24)) : 1
+    return Array.from({ length: n }, () => ({ k: f === 'drawer' ? 'd' : sym[f], v: v / n }))
+  }).reverse()
+}
+/** Dół szafki na górnym poziomie nad siedziskiem, szafką na buty lub komodą; null, gdy jej nie ma. */
+export function hiEdge(k: Hall, m: HallMod, h: number) {
+  const ys = levelEdges(k, h), y = ys[ys.length - 2]
+  return HALL_MODS[m.t].overs && m.hi && m.hi !== 'none' && ys.length > 2 && y >= lowOf(m) + 0.5 ? y : null
 }
 
 /** Ile miejsca jest od ściany do przeciwległej, w punkcie u. */
@@ -169,9 +211,12 @@ export function hallItems(p: Project, k: Hall, group: string): Item[] {
   const colors = { front: k.front, body: k.body, handle: k.metal }, topColors = { front: k.frontTop ?? k.front, body: k.frontTop ?? k.body, handle: k.metal }
   let u = k.from
   for (const m of k.mods) {
-    const c = u + m.w / 2, d = depthOf(k, m), look = lookOf(m), hinge = m.hinge && hallHinge(m) ? { hinge: m.hinge } : {}
+    const c = u + m.w / 2, d = depthOf(k, m), look = lookOf(m), hinge = m.hinge && hallHinge(m, k) ? { hinge: m.hinge } : {}
     u += m.w
-    if (m.t === 'ward') {
+    if ((m.t === 'ward' || m.t === 'shelf') && levelEdges(k, lv.h).length > 2) {
+      const layout = tierCells(k, m, lv.h).map((r) => `${r.k}*${Math.round(r.v * 1000) / 1000}`).join(',')
+      place(m.t === 'ward' ? 'std-h-ward' : 'std-h-open', c, m.w, d, lv.h, 0, { colors, p: { layout, ...style, ...hinge } })
+    } else if (m.t === 'ward') {
       const one = m.w <= 0.62, layout = look === 'mirror' ? (one ? 'z' : 'z|z') : look === 'glass' ? (one ? 'g' : 'G') : one ? 'l' : 'D'
       place('std-h-ward', c, m.w, d, lv.h, 0, { colors, p: { layout, ...style, ...(look === 'mirror' ? { handle: 'none' } : {}), ...(look === 'glass' && one ? { gl: true } : {}), ...hinge } })
     } else if (m.t === 'slide') place('std-h-slide', c, m.w, d, lv.h, 0, { colors, p: { layout: slideLayout(m.w, look), ...style, handle: 'none' } })
@@ -184,17 +229,18 @@ export function hallItems(p: Project, k: Hall, group: string): Item[] {
       place('std-h-seat', c, m.w, d, SEAT_H, 0, { colors: { ...colors, fabric: k.fabric }, p: { ...style, layout: Array(n).fill(cell).join('|') } })
     }
     // to, co nad niską częścią: panel aż do nadstawek
-    const over = overOf(m), y = lowOf(m), room = lv.h - y
+    const over = overOf(m), y = lowOf(m), hi = hiEdge(k, m, lv.h), room = (hi ?? lv.h) - y
     if (HALL_MODS[m.t].overs && over !== 'none' && room > 0.3) {
       place(k.led ? 'std-h-panel-led' : 'std-h-panel', c, m.w, 0.11, room, y, { colors: { body: k.panel, handle: k.metal }, p: { kind: k.panelStyle, hooks: over === 'hooks' ? Math.max(0.15, Math.min(room - 0.2, 1.68 - y)) : 0 }, ...(over === 'hooks' ? {} : { name: k.led ? 'Panel ścienny z oświetleniem' : 'Panel ścienny' }), ...(k.led ? { on: true } : {}) })
       const mh = Math.min(room - 0.24, 1.3), mw = Math.min(m.w - 0.16, 0.9)
       if (over === 'mirror' && mh > 0.3 && mw > 0.2) place('std-mirror-f', c, mw, 0.02, mh, y + Math.min(0.14, (room - mh) / 2), { colors: { handle: k.metal } }, 0.045)
     }
-    const top = topOf(k, m)
-    if (lv.top && top !== 'none') {
-      const n = Math.max(1, Math.ceil(m.w / (top === 'lift' ? 1 : 1.2) - 0.01)), w = m.w / n
-      for (let i = 0; i < n; i++) place('std-h-top', u - m.w + (i + 0.5) * w, w, k.d, lv.topH, lv.h, { colors: topColors, p: { ...style, layout: top === 'open' ? 'o' : top === 'lift' ? 'u' : w > 0.62 ? 'D' : 'l', ...(top === 'door' && w <= 0.62 && m.hinge ? { hinge: m.hinge } : {}) } })
+    const top = topOf(k, m), cab = (kind: HallTop, y0: number, h0: number) => {
+      const top = kind, n = Math.max(1, Math.ceil(m.w / (top === 'lift' ? 1 : 1.2) - 0.01)), w = m.w / n
+      for (let i = 0; i < n; i++) place('std-h-top', u - m.w + (i + 0.5) * w, w, k.d, h0, y0, { colors: topColors, p: { ...style, layout: top === 'open' ? 'o' : top === 'lift' ? 'u' : w > 0.62 ? 'D' : 'l', ...(top === 'door' && w <= 0.62 && m.hinge ? { hinge: m.hinge } : {}) } })
     }
+    if (hi !== null) cab(m.hi!, hi, lv.h - hi)
+    if (lv.top && top !== 'none') cab(top, lv.h, lv.topH)
   }
   return out
 }
@@ -219,6 +265,7 @@ export function hallWarnings(p: Project, k: Hall): string[] {
   if (high) out.push('Nadstawki zachodzą na drzwi lub okno. Podnieś wysokość szaf albo wyłącz nadstawkę nad tym modułem.')
   if (k.top !== 'none' && !lv.top) out.push('Nadstawki nie zmieszczą się pod sufitem. Obniż wysokość szaf.')
   if (narrow < 0.8) out.push(narrow <= 0 ? 'Zabudowa jest głębsza niż pomieszczenie.' : `Przed zabudową zostaje tylko ${Math.round(narrow * 100)} cm. Zmniejsz głębokość, wygodne przejście ma co najmniej 90 cm.`)
+  if ((k.levels?.length ?? 0) > levelEdges(k, lv.h).length - 2) out.push('Poziomy szafy nie mieszczą się w jej wysokości. Obniż dolny albo środkowy.')
   if (thin) out.push('Przy głębokości poniżej 50 cm ubrania wiesza się przodem, na wysuwanym drążku.')
   return out
 }

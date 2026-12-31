@@ -2,6 +2,7 @@ import polygonClipping from 'polygon-clipping'
 import { itemName, itemParams, resolve } from '../catalog/items'
 import * as g from './geometry'
 import { openingType } from './openings'
+import { OPEN_CELLS } from './layout'
 import type { Item, Opening, Project, Room, Vec2 } from './types'
 
 /* Kontrola układu: meble nachodzące na siebie, zastawione drzwi, ciasne przejścia. */
@@ -124,7 +125,7 @@ export function findIssues(p: Project): Issue[] {
 
   for (const a of list) {
     const need = FRONT[a.gen], prm = itemParams(a.it)
-    if (!need || a.it.y > 1.2 || (a.gen === 'cabinet' && String(prm.layout ?? '').split(/[|,]/).every((x) => x[0] === 'o')) || prm.corner) continue
+    if (!need || a.it.y > 1.2 || (a.gen === 'cabinet' && String(prm.layout ?? '').split(/[|,]/).every((x) => OPEN_CELLS.includes(x[0]))) || prm.corner) continue
     const zone = [quad(a.it, -a.it.w / 2 + 0.04, a.it.w / 2 - 0.04, a.it.d / 2 + 0.02, a.it.d / 2 + need)], room = g.roomAt(p.rooms, a.it)
     const hit = list.find((b) => b !== a && !b.seat && !(a.it.group && a.it.group === b.it.group) && over(b.it, a.it.y, a.it.y + a.it.h) && hits(zone, b.foot, 0.004))
     const wall = room && zone[0].slice(2).some((q) => !g.pointInPoly(q, room.corners)) && !!g.roomAt(p.rooms, a.it) && zone[0].slice(2).some((q) => !g.roomAt(p.rooms, q))

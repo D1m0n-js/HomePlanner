@@ -22,11 +22,22 @@ function setup() {
   cam = new THREE.PerspectiveCamera(26, 176 / 132, 0.01, 100)
 }
 
+/** Większy podgląd dowolnie skonfigurowanego mebla. */
+export function renderPreview(it: Parameters<typeof itemModel>[0]) {
+  if (!r) setup()
+  r!.setSize(528, 396)
+  try { return shoot(itemModel(it), it.h, it.d) } finally { r!.setSize(176, 132) }
+}
+
 async function draw(id: string) {
   if (!r) setup()
   const q = resolve(id), [w, d, h] = q.sizes[0].map((v) => v / 100)
   let o: THREE.Object3D
   if (q.custom?.model) { o = (await customModel(q.custom)).clone(); o.scale.set(w, h, d) } else o = itemModel({ ref: id, w, d, h, on: false })
+  return shoot(o, h, d)
+}
+
+function shoot(o: THREE.Object3D, h: number, d: number) {
   const { b } = sizeOf(o), c = b.getCenter(new THREE.Vector3()), sph = b.getBoundingSphere(new THREE.Sphere())
   const flat = h < 0.05 && d > 0.3
   cam.position.copy(c).add(new THREE.Vector3(-0.55, flat ? 1.1 : 0.42, 1).normalize().multiplyScalar((sph.radius / Math.sin((13 * Math.PI) / 180)) * 0.94))
